@@ -83,10 +83,10 @@ ordParallel <- function(fit, which, terms=onlydata, m, maxcuts=75,
   # Find first intercept with at least m observations preceeding it, and the
   # last one with at least m observations after it
   if(! isocens) vals <- as.numeric(names(cfreq))
-  lev  <- 0 : k
-  low  <- min(lev[cfreq >= m])
-  high <- max(lev[cfreq <= n - m])
-  ks   <- unique(round(seq(low, high, length.out=maxcuts)))
+  lev  <- 1 : k   # cut j is Y >= j, so cfreq[j] observations precede it
+  lev  <- lev[cfreq[lev] >= m & cfreq[lev] <= n - m]
+  if(! length(lev)) stop('no cutoffs with at least m observations on each side for m=', m)
+  ks   <- unique(round(seq(min(lev), max(lev), length.out=maxcuts)))
 
   zcrit <- qnorm((conf.int + 1) / 2)
   ylab <- expression(beta)
@@ -113,7 +113,7 @@ ordParallel <- function(fit, which, terms=onlydata, m, maxcuts=75,
     pr  <- pretty(vals[ks + 1], n=20)
     i   <- approx(vals, 0 : k, xout=pr, rule=2)$y
     ig  <- rmClose(i, minfrac=0.085 / 2)
-    pr  <- pr[i %in% ig]
+    pr  <- pmin(pmax(pr[match(ig, i)], vals[1]), vals[k + 1])
     g <- ggplot(R, aes(x=.data$cut, y=.data$beta)) + geom_line(alpha=0.35) + geom_smooth() +
            scale_x_continuous(breaks=ig, labels=format(pr)) +
            xlab(fit$yplabel) + ylab(ylab) +
@@ -201,7 +201,7 @@ ordParallel <- function(fit, which, terms=onlydata, m, maxcuts=75,
   pr  <- pretty(vals[ks + 1], n=20)
   i   <- approx(vals, 0 : k, xout=pr, rule=2)$y
   ig  <- rmClose(i, minfrac=0.085 / ifelse(length(which) == 1, 2, 1))
-  pr  <- pr[i %in% ig]
+  pr  <- pmin(pmax(pr[match(ig, i)], vals[1]), vals[k + 1])
   g <- ggplot(R, aes(x=.data$cut, y=.data$beta)) + geom_line(alpha=0.35) + geom_smooth() +
         facet_wrap(~ .data$x, scales=if(terms && scale=='iqr')'fixed' else 'free_y') +
         scale_x_continuous(breaks=ig, labels=format(pr)) +
