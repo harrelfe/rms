@@ -1,6 +1,7 @@
 src/*.o
 src/*.so
 src/*.mod
+inst/tests/*.out
 
 .Rproj.user
 rms.Rproj

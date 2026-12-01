@@ -9,7 +9,7 @@ R/\.Rhistory
 tests/\.Rhistory
 \.Rproj\.user
 .*.Rproj
-
+inst/tests/*.out
 
 ^.*\.Rproj$
 ^\.Rproj\.user$
