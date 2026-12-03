@@ -29,6 +29,7 @@ Changes in version 8.3-0 (2026-12-03)
   * anova: test='LR' now works for an orm() fit using yde/ytrans (previously stopped with an informative error); jointly drops a predictor's ordinary and Y-dependent coefficients when testing a predictor that is in both formula and yde
   * Predict: fun='mean' now works for a borm() fit using yde/ytrans (previously errored); also fixed a bug where Predict(fun='mean') crashed outright for any blrm() or borm() fit (yde or not), and a related bug where, once that crash was avoided, the plotted confidence interval was computed on the wrong scale and did not bracket the point estimate
   * coxphFit: see https://github.com/harrelfe/rms/pull/175
+  * ordParallel: fixed how observations are counted below each cutoff - see https://github.com/harrelfe/rms/pull/176
 
 Changes in version 8.2-1 (2026-11-01)
   * Minor update adding a proper src/Makevars file to solve parallel make error at CRAN
