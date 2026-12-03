@@ -1,4 +1,5 @@
 require(rms)
+set.seed(1)
 n = 800
 x = rnorm(n)
 x[4:6] = NA

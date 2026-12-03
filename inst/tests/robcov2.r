@@ -1,5 +1,6 @@
 # From Yong Hao Pua <puayonghao@gmail.com>
 require(rms)
+set.seed(1)
 n.subjects <- 100    # original number is 30 on the rms documentation
 ages <- rnorm(n.subjects, 50, 15)
 sexes <- factor(sample(c('female','male'), n.subjects, TRUE))

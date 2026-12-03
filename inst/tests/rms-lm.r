@@ -1,5 +1,6 @@
 # From Shawn Garbett 2022-11-21
 require(rms)
+set.seed(1)
 x <- (1:200 + rnorm(200)) / 50
 y <- 5*sin(x) + x^2 + rnorm(100)
 plot(x, y, main="test data")
@@ -13,4 +14,3 @@ if(require(strip)) {
        ylab="Predicted Y")
   lines(x, 5*sin(x)+x^2, col='red')
 }
-

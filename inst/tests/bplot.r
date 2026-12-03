@@ -1,4 +1,5 @@
 require(rms)
+set.seed(1)
 x1 <- runif(100)
 x2 <- runif(100)
 y  <- x1 + 2 * x2 + 3 * runif(100)

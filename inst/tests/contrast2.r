@@ -1,4 +1,5 @@
 require(rms)
+set.seed(1)
 
 #Get a dataset/keep a few columns
 load('boys.rda')   # originally from mice package

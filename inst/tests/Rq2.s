@@ -1,5 +1,6 @@
 ## Check ability of quantile regression to estimate stratified medians
 require(quantreg)
+set.seed(1)
 sm <- function(n, eps=1e-6) {
   y <- exp(rnorm(n))
   x <- c(rep(0, n/2), rep(1, n/2))

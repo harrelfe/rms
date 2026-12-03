@@ -1,4 +1,6 @@
 require(rms)
+set.seed(1)
+
 counts <- c(18,17,15,20,10,20,25,13,12)
 outcome <- gl(3,1,9)
 treatment <- gl(3,3)
@@ -48,4 +50,3 @@ cbind(predict(a, nd), predict(b, nd))
 Predict(a, x1=1, x2=1.5, offset=list(N=1000))
 cbind(fitted(a), fitted(b))
 cbind(resid(a), resid(b))
-

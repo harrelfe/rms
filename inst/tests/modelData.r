@@ -1,5 +1,5 @@
 require(rms)
-
+set.seed(1)
 
 x <- runif(20)
 x2 <- runif(20)

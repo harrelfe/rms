@@ -1,4 +1,5 @@
 require(rms)
+set.seed(1)
 n <- 400000
 x1 <- runif(n)
 x2 <- runif(n)
@@ -94,6 +95,3 @@ k <- quantile(d$x, c(5,20,50,80,95) / 100)
 a <- lrm( y ~ rcs( x, k ), data = d, weights = w)
 b <- lrm( y ~ rcs( x, k ), data = g )
 # xless(a); xless(b)
-
-
-
