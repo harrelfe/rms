@@ -9,7 +9,7 @@ Predict <-
            adj.zero=FALSE, ref.zero=FALSE,
            kint=NULL, ycut=NULL, time=NULL,
            loglog=FALSE, digits=4, name, factors=NULL,
-           offset=NULL, quantile=0.5)
+           offset=NULL, quantile=0.5, tmax=NULL)
 {
   fit       <- object
   type      <- match.arg(type)
@@ -308,10 +308,23 @@ Predict <-
   # required there). isormyde is exempted from both; fun=Mean(object)
   # (a function, not the string) is instead stopped on explicitly just
   # below, since the string form is the one implemented for yde.
-  if(isMean && ! bootdone & conf.int > 0 & ! bayes & ! isormyde)
+  # Claude Opus 5.5 2026-12-04          entire block
+  # An ordinary (non-yde, non-Bayesian) lrm/orm fit now also gets
+  # fun='mean' via predict(type='mean', se.fit=, tmax=), i.e. a
+  # delta-method CI, so it is exempted from the first guard. bootcov
+  # replicates are still used for lrm when available; for orm the
+  # bootstrap path was never implemented, so tell the user how to get
+  # the delta-method interval instead.
+  isMeanOrd <- isMean && (islrm || isorm) && ! isormyde && ! bayes
+  if(isMean && ! bootdone & conf.int > 0 & ! bayes & ! isormyde & ! isMeanOrd)
     stop('specifying fun="mean" with conf.int > 0 does not make sense when not running bootcov (with coef.reps=TRUE)')
-  if(isMean && isorm && conf.int > 0 && ! isormyde)
-    stop("fun='mean' not implemented for orm models when confidence intervals are requested")
+  if(isMeanOrd && isorm && bootdone && conf.int > 0)
+    stop("fun='mean' is not implemented together with bootcov(coef.reps=TRUE) for orm models; ",
+         "specify usebootcoef=FALSE to get delta-method confidence intervals")
+  if(isMeanOrd && ! bootdone && conf.int > 0 && conf.type != 'mean')
+    stop("fun='mean' only supports conf.type='mean' (delta-method confidence intervals)")
+  if(length(tmax) && ! isMeanOrd)
+    stop("tmax is only implemented for fun='mean' with an ordinary (non-yde, non-Bayesian) lrm or orm fit")
   if(isMean && isormyde && bootdone && conf.int > 0)
     stop("fun='mean' is not yet implemented together with bootcov(coef.reps=TRUE) for an orm object using yde/ytrans")
   # Claude Sonnet 5 2026-11-22
@@ -405,6 +418,22 @@ Predict <-
         # handling above, were already routed there). Calling m(xb)
         # again here would double-apply Mean() to an already-mean
         # value.
+      } else if(isMeanOrd) {
+        # Claude Opus 5.5 2026-12-04          entire block
+        # Same approach as isormyde above: predict() builds X from
+        # settings itself, so the delta-method CI needs no bootstrap
+        # reps. With bootcov reps (lrm only) the point estimate comes
+        # from here and the limits from the replicate loop below,
+        # which still needs the Mean() closure m.
+        se <- conf.int > 0 && ! bootdone
+        r  <- predict(fit, settings, type='mean', se.fit=se, tmax=tmax)
+        if(se) {
+          xb <- r$mean
+          zcrit <- qnorm((1 + conf.int) / 2)
+          xx$lower <- xb - zcrit * r$se.fit
+          xx$upper <- xb + zcrit * r$se.fit
+        } else xb <- r
+        if(bootdone) m <- Mean(fit)
       } else {
         m <- Mean(fit)
         xb <- m(xb)
@@ -446,7 +475,8 @@ Predict <-
                       kint=kint,  bmat=TRUE))
       if(isMean) {
         for(k in 1L : nrow(pred))
-          pred[k,] <- m(pred[k,], intercepts=boot.Coef[k, 1L : nrp])
+          pred[k,] <- if(isMeanOrd) m(pred[k,], intercepts=boot.Coef[k, 1L : nrp], tmax=tmax)
+                      else m(pred[k,], intercepts=boot.Coef[k, 1L : nrp])
       }
       lim <- bootBCa(xb, pred, type=boot.type, n=nobs(fit), seed=fit$seed,
                      conf.int=conf.int)

@@ -2,19 +2,23 @@ predict.lrm <- function(object, ...,
 		type=c("lp","fitted","fitted.ind","mean","x","data.frame",
 		"terms", "cterms", "ccterms", "adjto", "adjto.data.frame",
           "model.frame"),
-		se.fit=FALSE, codes=FALSE)
+		se.fit=FALSE, codes=FALSE, tmax=NULL)
 {
   type <- match.arg(type)
   if(type %nin% c("fitted","fitted.ind", "mean"))
     return(predictrms(object,...,type=type, se.fit=se.fit))
+  if(length(tmax) && type != 'mean')
+    stop('tmax applies only to type="mean"')
 
   xb <- predictrms(object, ..., type="lp", se.fit=FALSE)
   rnam <- names(xb)
   ns <- object$non.slopes
   cnam <- names(object$coef[1:ns])
   cumprob <- if(length(object$famfunctions)) eval(object$famfunctions[1]) else plogis
-  if(se.fit)
-    warning('se.fit not supported with type="fitted" or type="mean"')
+  # Claude Opus 5.5 2026-12-04          1 line
+  # type='mean' now supports se.fit=TRUE (delta method; see below)
+  if(se.fit && type != 'mean')
+    warning('se.fit not supported with type="fitted" or type="fitted.ind"')
   if(ns == 1 & type == "mean")
     stop('type="mean" makes no sense with a binary response')
   if(ns == 1) return(cumprob(xb))
@@ -22,6 +26,7 @@ predict.lrm <- function(object, ...,
   interceptRef <- object$interceptRef
   if(!length(interceptRef)) interceptRef <- 1
   xb <- xb - intcept[interceptRef]
+  lp0 <- xb     # pure X*beta, needed for the type='mean' se.fit gradient
   xb <- sapply(intcept, "+", xb)
   P <- cumprob(xb)
   nam <- names(object$freq)
@@ -43,20 +48,49 @@ predict.lrm <- function(object, ...,
   ##type="mean"
   if(codes) vals <- 1:length(object$freq)
   else {
+    # Claude Opus 5.5 2026-12-04          1 line
+    # Same fallback Mean.lrm() uses when yunique is not stored
+    if(! length(vals)) vals <- names(object$freq)
     vals <- as.numeric(vals)
     if(any(is.na(vals)))
       stop('values of response levels must be numeric for type="mean" and codes=F')
   }
+  # Claude Opus 5.5 2026-12-04          entire block
+  # tmax (restricted mean) and the censoring warning, plus a
+  # delta-method se.fit, shared with Mean.lrm()'s own closure via
+  # ordMeanValues()/ordMeanGrad() (defined after Mean.lrm()) so the
+  # two code paths cannot drift apart. Predict(fun='mean') routes here
+  # for an ordinary lrm/orm fit, mirroring how it already uses
+  # predict(type='mean', se.fit=) for a yde-fitted orm().
+  vals <- ordMeanValues(vals, tmax, P, object$Ncens1)
   m <- drop(Peq %*% vals)
   names(m) <- rnam
-  m
+  if(! se.fit) return(m)
+  famf <- object$famfunctions
+  if(! length(famf)) famf <- probabilityFamilies$logistic
+  X <- predictrms(object, ..., type='x')
+  g <- ordMeanGrad(intcept, lp0, X, vals, eval(famf[5]))
+  # A stored full $var (robcov, bootcov, fit.mult.impute) takes
+  # precedence, as in vcov.orm(); otherwise use the (sparse) information
+  # matrix without forming its inverse
+  Vg <- if(length(object[['var']]))
+           t(vcov(object, intercepts='all') %*% t(g))
+         else {
+           info <- object$info.matrix
+           if(! length(info))
+             stop('fit has neither var nor info.matrix; cannot compute se.fit for type="mean"')
+           t(infoMxop(info, B=t(g)))
+         }
+  se <- sqrt(rowSums(g * as.matrix(Vg)))
+  names(se) <- rnam
+  list(mean=m, se.fit=se)
 }
 
 predict.orm <- function(object, ...,
 		type=c("lp","fitted","fitted.ind","mean","quantile","x","data.frame",
 		"terms", "cterms", "ccterms", "adjto", "adjto.data.frame",
           "model.frame"),
-		se.fit=FALSE, codes=FALSE)
+		se.fit=FALSE, codes=FALSE, tmax=NULL)
 {
   type <- match.arg(type)
   # Claude Sonnet 5 2026-11-20          8 lines
@@ -70,9 +104,12 @@ predict.orm <- function(object, ...,
   # missing the Y-dependent contribution instead of erroring (confirmed
   # this was happening for type='fitted'/'mean' before this fix).
   # ormPredictYde() itself decides what's implemented vs. stops.
-  if(length(object$qyde) && object$qyde > 0)
+  if(length(object$qyde) && object$qyde > 0) {
+    if(length(tmax))
+      stop('tmax is not yet implemented for an orm() fit using yde/ytrans')
     return(ormPredictYde(object, ..., type=type, se.fit=se.fit, codes=codes))
-  predict.lrm(object, ..., type=type, se.fit=se.fit, codes=codes)
+  }
+  predict.lrm(object, ..., type=type, se.fit=se.fit, codes=codes, tmax=tmax)
 }
 
 ##' Y-Dependent-Effect-Aware Prediction for an `orm()` Fit Using `yde`/`ytrans`
@@ -865,27 +902,17 @@ Mean.lrm <- function(object, codes=FALSE, ...)
     deriv   <- eval(famfunctions[5])
     P  <- matrix(cumprob(xb), ncol = ns)
 
-    if(! length(tmax)) {
-      if(length(Ncens) && sum(Ncens) > 0 && min(1 - P) > 1e-3)
-        warning('Computing the mean when the lowest P(Y < y) is ',
-                format(min(1 - P)), '\nand tmax omitted will result in only a lower limit to the mean')
-    } else {
-      if(tmax > max(values))
-        stop('tmax=', tmax, ' > maximum observed Y=', format(max(values)))
-      values[values > tmax] <- tmax
-    }
+    # Claude Opus 5.5 2026-12-04          entire block
+    # tmax handling and the gradient now come from ordMeanValues()/
+    # ordMeanGrad() (below), shared with predict.lrm(type='mean')
+    values <- ordMeanValues(values, tmax, P, Ncens)
 
     P  <- cbind(1, P) - cbind(P, 0)
     m  <- drop(P %*% values)
     names(m) <- names(lp)
     if(conf.int) {
       if(! length(X)) stop('must specify X if conf.int > 0')
-      lb <- matrix(sapply(intercepts, '+', lp), ncol = ns)
-      dmean.dalpha <- t(apply(deriv(lb),
-                              1, FUN=function(x)
-                                x * (values[2 : length(values)] - values[1 : ns])))
-      dmean.dbeta  <- apply(dmean.dalpha, 1, sum) * X
-      dmean.dtheta <- cbind(dmean.dalpha, dmean.dbeta)
+      dmean.dtheta <- ordMeanGrad(intercepts, lp, X, values, deriv)
       if(getOption('rmsdebug', FALSE)) {prn(infoMxop(info, np=TRUE)); prn(dim(dmean.dtheta))}
       mean.var <- diag(dmean.dtheta %*% infoMxop(info, B=t(dmean.dtheta)))
       w <- qnorm((1 + conf.int) / 2) * sqrt(mean.var)   
@@ -912,4 +939,53 @@ Mean.lrm <- function(object, codes=FALSE, ...)
                      famfunctions=famf,
                      conf.int=0)
   f 
+}
+
+##' Response Values for the Mean of an Ordinal Model, With tmax
+##'
+##' Internal helper shared by [Mean.lrm()]'s closure and
+##' [predict.lrm()]'s `type='mean'`.  Truncates `values` at `tmax`
+##' (restricted mean), or when `tmax` is omitted warns that the mean is
+##' only a lower limit for censored data.
+##' @param values numeric response values (or codes)
+##' @param tmax restriction value or `NULL`
+##' @param P matrix of `P(Y >= y_j)`, one column per intercept
+##' @param Ncens censoring counts from the fit (`Ncens1`), may be `NULL`
+##' @return `values`, possibly truncated
+##' @author Frank Harrell
+##' @noRd
+ordMeanValues <- function(values, tmax, P, Ncens) {
+  if(! length(tmax)) {
+    if(length(Ncens) && sum(Ncens) > 0 && min(1 - P) > 1e-3)
+      warning('Computing the mean when the lowest P(Y < y) is ',
+              format(min(1 - P)), '\nand tmax omitted will result in only a lower limit to the mean')
+  } else {
+    if(tmax > max(values))
+      stop('tmax=', tmax, ' > maximum observed Y=', format(max(values)))
+    values[values > tmax] <- tmax
+  }
+  values
+}
+
+##' Delta-Method Gradient of the Mean of an Ordinal Model
+##'
+##' Internal helper shared by [Mean.lrm()]'s closure,
+##' [predict.lrm()]'s `type='mean'` with `se.fit=TRUE`, and
+##' `ormMeanGradMat()` in `contrast.s`.
+##' @param intercepts all intercepts
+##' @param lp0 pure linear predictor `X %*% slopes`, no intercept
+##' @param X design matrix (no intercept column), one row per `lp0`
+##' @param values response values used for the mean (after any `tmax`
+##'   truncation)
+##' @param deriv derivative of the cumulative probability function
+##'   (`eval(famfunctions[5])`)
+##' @return `length(lp0) x (ns + p)` matrix, intercept columns first
+##' @author Frank Harrell
+##' @noRd
+ordMeanGrad <- function(intercepts, lp0, X, values, deriv) {
+  ns <- length(intercepts)
+  lb <- matrix(sapply(intercepts, '+', lp0), ncol = ns)
+  dmean.dalpha <- sweep(matrix(deriv(lb), ncol = ns), 2, diff(values), '*')
+  dmean.dbeta  <- rowSums(dmean.dalpha) * X
+  cbind(dmean.dalpha, dmean.dbeta)
 }

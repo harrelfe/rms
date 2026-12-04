@@ -563,11 +563,9 @@ ormMeanGradMat <- function(fit, X, lp0) {
   values <- fit$yunique
   if(! length(values)) values <- as.numeric(names(fit$freq))
   values <- as.numeric(values)
-  dvalues <- diff(values)
-  lb <- matrix(sapply(intercepts, '+', lp0), ncol = ns)       # n x ns
-  dmean.dalpha <- sweep(deriv(lb), 2, dvalues, '*')           # n x ns
-  dmean.dbeta  <- rowSums(dmean.dalpha) * X                   # n x p
-  cbind(dmean.dalpha, dmean.dbeta)
+  # Claude Opus 5.5 2026-12-04          1 line
+  # Same formula, now shared with Mean.lrm()/predict.lrm() (predict.lrm.s)
+  ordMeanGrad(intercepts, lp0, X, values, deriv)
 }
 
 ##' Dense Delta-Method Gradient of Mean(Y|x) for contrast.rms(), yde Case

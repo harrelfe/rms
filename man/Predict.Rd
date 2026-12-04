@@ -60,7 +60,7 @@ Predict(object, ..., fun=NULL, funint=TRUE,
         posterior.summary=c('mean', 'median', 'mode'),
         adj.zero = FALSE, ref.zero = FALSE,
         kint=NULL, ycut=NULL, time = NULL, loglog = FALSE, digits=4, name,
-        factors=NULL, offset=NULL, quantile=0.5)
+        factors=NULL, offset=NULL, quantile=0.5, tmax=NULL)
 
 \method{print}{Predict}(x, \dots)
 
@@ -100,11 +100,16 @@ Predict(object, ..., fun=NULL, funint=TRUE,
 	variable added to the concatenated data frames.  See an example below.
   }
   \item{fun}{an optional transformation of the linear predictor.
-	Specify \code{fun='mean'} if the fit is a proportional odds model
-	fit and you ran \code{bootcov} with \code{coef.reps=TRUE}.  This
-	will let the mean function be re-estimated for each bootstrap rep to
+	Specify \code{fun='mean'} for an ordinal \code{lrm} or \code{orm}
+	fit to get the estimated mean of \eqn{Y}.  Confidence limits are
+	computed by the delta method using \code{predict(fit,
+	type='mean', se.fit=TRUE)}, except for an \code{lrm} fit on which
+	you ran \code{bootcov} with \code{coef.reps=TRUE}, where the mean
+	function is re-estimated for each bootstrap rep to
 	properly account for all sources of uncertainty in estimating the
-	mean response.  \code{fun} can be a general function and can compute
+	mean response (bootstrap replicates are not implemented with
+	\code{fun='mean'} for \code{orm}; specify \code{usebootcoef=FALSE}).
+	See \code{tmax} for restricted means.  \code{fun} can be a general function and can compute
 	confidence limits (stored as a list in the \code{limits} attribute) of
 the transformed parameters such as means.  For an \code{orm()} fit using
 	\code{yde}/\code{ytrans}, a bare function cannot be used for \code{fun}
@@ -214,6 +219,11 @@ the transformed parameters such as means.  For an \code{orm()} fit using
 	\item{quantile}{the quantile to compute when \code{fun='quantile'} is
 		given for a \code{yde}-fitted \code{orm()} object (see \code{fun}
 		above); defaults to 0.5, the median. Ignored otherwise.}
+	\item{tmax}{for \code{fun='mean'} with an ordinary (non-\code{yde})
+		\code{lrm} or \code{orm} fit, values of \eqn{Y} above
+		\code{tmax} are set to \code{tmax} in computing the mean, giving
+		for example restricted mean survival time for censored data.
+		Passed to \code{predict(..., type='mean', tmax=)}.}
 	\item{x}{an object created by \code{Predict}}
   \item{rename}{
 	If you are concatenating predictor sets using \code{rbind} and one

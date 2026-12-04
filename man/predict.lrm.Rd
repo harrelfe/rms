@@ -43,9 +43,8 @@ contribution at every level of \eqn{Y} (not just at
 \code{kint}/\code{ycut}, which only \code{type="lp"}/\code{"x"} make
 use of). Any other \code{type} (e.g. \code{"terms"}) stops with an
 informative error for such a fit, rather than silently returning a result
-that omits the Y-dependent effect. Unlike an ordinary (non-\code{yde})
-fit, \code{type="mean"} for such a fit does support \code{se.fit=TRUE},
-returning \code{list(mean=, se.fit=)}; the fastest, lower-memory
+that omits the Y-dependent effect. As with an ordinary fit, \code{type="mean"} for such a fit supports
+\code{se.fit=TRUE}, returning \code{list(mean=, se.fit=)}; the fastest, lower-memory
 computation is used automatically when \code{se.fit=FALSE} (the
 default), with separate code used when \code{se.fit=TRUE} (needed
 because every intercept, not just one, contributes to the mean, so its
@@ -80,11 +79,11 @@ instead, which route to these \code{type=} calls directly.
 \method{predict}{lrm}(object, \dots, type=c("lp", "fitted",
             "fitted.ind", "mean", "x", "data.frame",
             "terms", "cterms", "ccterms", "adjto","adjto.data.frame", 
-            "model.frame"), se.fit=FALSE, codes=FALSE)
+            "model.frame"), se.fit=FALSE, codes=FALSE, tmax=NULL)
 \method{predict}{orm}(object, \dots, type=c("lp", "fitted",
             "fitted.ind", "mean", "quantile", "x", "data.frame",
             "terms", "cterms", "ccterms", "adjto","adjto.data.frame",
-            "model.frame"), se.fit=FALSE, codes=FALSE)
+            "model.frame"), se.fit=FALSE, codes=FALSE, tmax=NULL)
 
 \method{Mean}{lrm}(object, codes=FALSE, \dots)
 \method{Mean}{orm}(object, codes=FALSE, \dots)
@@ -117,7 +116,17 @@ See \dQuote{Description} above for which types are supported for an
 \code{orm} fit using \code{yde}/\code{ytrans}.
 }
 \item{se.fit}{
-applies only to \code{type="lp"}, to get standard errors.
+applies only to \code{type="lp"} and \code{type="mean"}, to get
+standard errors.  For \code{type="mean"} the result is
+\code{list(mean=, se.fit=)}, with delta-method standard errors
+computed from the information matrix.
+}
+\item{tmax}{
+for \code{type="mean"}, values of \eqn{Y} above \code{tmax} are set to
+\code{tmax} in computing the mean (and its standard error), giving for
+example restricted mean survival time for censored data.  When omitted
+and the data are censored, a warning is issued if the mean is likely only
+a lower limit.  Not yet implemented for \code{yde} fits.
 }
 \item{codes}{
 if \code{TRUE}, \code{type="mean"}, \code{Mean.lrm}, and \code{Mean.orm}
