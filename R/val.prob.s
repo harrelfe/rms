@@ -36,7 +36,7 @@ val.prob <- function(p, y, logit, group, weights=rep(1,length(y)),
   if(length(p) != length(y)) stop("lengths of p or logit and y do not agree")
   names(p) <- names(y) <- names(logit) <- NULL
 
-  riskdist <- match.arg(riskdist)
+  if(! isFALSE(riskdist)) riskdist <- match.arg(riskdist)
 
   Spi <- function(p, y) {
     z <- sum((y - p)*(1 - 2*p)) /
