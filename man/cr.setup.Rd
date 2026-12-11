@@ -30,6 +30,8 @@ the response variable.  For \code{category} or \code{factor} variables, the
 a list with components \code{y, cohort, subs, reps}.  \code{y} is a new binary
 variable that is to be used in the binary logistic fit.  \code{cohort} is 
 a \code{factor} vector specifying which cohort condition currently applies.
+Cohort labels use the name of the response variable or \code{y} for a response
+supplied as an expression.
 \code{subs} is a vector of subscripts that can be used to replicate other
 variables the same way \code{y} was replicated.  \code{reps} specifies how many
 times each original observation was replicated.  \code{y, cohort, subs} are

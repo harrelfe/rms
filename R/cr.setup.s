@@ -1,6 +1,7 @@
 cr.setup <- function(y)
 {
-  yname <- as.character(substitute(y))
+  yexpr <- substitute(y)
+  yname <- if(is.name(yexpr)) as.character(yexpr) else 'y'
   if(!is.factor(y)) y <- factor(y, exclude=NA)
   y       <- unclass(y)   # in case is.factor
   ylevels <- levels(y)
