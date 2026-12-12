@@ -28,7 +28,7 @@ latex.pphsm <-
   if(!whichThere & !inline)
     {
       dist <- paste("\\exp(-t^{", format(1 / sc, digits=digits),
-                    "} \\exp(X\\hat{\\beta}))")
+                    "} \\exp(X\\hat{{\\beta}}))")
       w <- c(w,paste("$$P(T\\geq t) = ", dist,
                      "~\\mathrm{where}~~$$",sep=""))
     }
@@ -41,7 +41,7 @@ latex.pphsm <-
                   varnames=varnames,
                   columns=columns,
                   before=before, after=after,
-                  prefix=if(!whichThere)"X\\hat{\\beta}" else NULL,
+                  prefix=if(!whichThere)"X\\hat{{\\beta}}" else NULL,
                   inline=inline,pretrans=pretrans, digits=digits,
                   size=size)
   if(inline) return(ltx)

@@ -622,6 +622,7 @@ orm.fit <- function(x=NULL, y, cluster=NULL,
   # once ylevels is established, below. Z/ytrans given together or not
   # at all -- mirroring rmsb::borm()'s own yde/ytrans validation.
   qyde <- 0L
+  ytransall <- FALSE
   if(length(Z) || length(ytrans)) {
     if(! length(Z) || ! length(ytrans))
       stop("yde and ytrans must be given together")
@@ -856,6 +857,9 @@ orm.fit <- function(x=NULL, y, cluster=NULL,
     # second argument's default (per Frank's spec) so the function is
     # also usable later, e.g. at predict time, without needing the fit
     # object's own environment.
+    # Claude Opus 5.5 2026-12-12          1 line
+    # Remembered so latex.orm() can describe g(y) as indicators
+    ytransall <- identical(ytrans, 'all')
     if(identical(ytrans, 'all')) {
       if(anycens)
         stop("ytrans='all' does not support censored Y")
@@ -1353,6 +1357,9 @@ orm.fit <- function(x=NULL, y, cluster=NULL,
       retlist$sigma  <- zr$sigma
   }
 
+  # Claude Opus 5.5 2026-12-12          2 lines
+  # Only for ytrans='all', so other fit objects are unchanged
+  if(qyde > 0 && ytransall) retlist$ytrans.type <- 'all'
   class(retlist) <- 'orm'
   retlist
 }

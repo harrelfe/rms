@@ -8,7 +8,34 @@
 \title{LaTeX Representation of a Fitted Cox Model}
 
 \description{Renders a LaTeX, html, or Typst representation of the
-fitted model, according to \code{options(prType=)}.}
+fitted model, according to \code{options(prType=)}.
+
+For an \code{orm} fit with Y-dependent predictor effects (\code{yde} and
+\code{ytrans} given to \code{orm}), the model is written
+\eqn{P(Y \geq y | X, Z) = F(\alpha_{y} + X\beta + Z\tau g(y))}, where
+\eqn{Z} is the \eqn{1 \times q} design row for the \code{yde} formula,
+\eqn{\tau} is a \eqn{q \times m} matrix and \eqn{g(y)} is the
+\eqn{m \times 1} vector computed by \code{ytrans}.  After
+\eqn{X\hat{\beta}}, the elements of \eqn{Z} are written out the same
+way as the elements of \eqn{X}, \eqn{\hat{\tau}} is shown as a table
+whose rows are labeled by the elements of \eqn{Z} and whose columns are
+labeled by the \code{ytrans} column names (\eqn{g}, or
+\eqn{g_{1}, g_{2}, \ldots}, when \code{ytrans} does not name its
+columns), and \eqn{g(y)} is defined.  \eqn{g(y)} is given as indicators
+of \eqn{Y} levels for \code{ytrans="all"}, as \eqn{y} for an identity
+\code{ytrans} such as \code{I}, and otherwise as a formula translated
+from the body of \code{ytrans} (simple arithmetic, \code{log},
+\code{exp}, \code{sqrt}, \code{abs}, \code{pmin}, \code{pmax},
+comparisons and \code{cbind}, with numeric argument defaults
+substituted).  When the body cannot be translated, \eqn{g(y)} is shown
+as \eqn{\mathrm{ytrans}(y)}.  Specify \code{ytrans_table=TRUE} to
+tabulate \eqn{g(y)} instead: as a piecewise function of \eqn{y} when
+its values at the distinct \eqn{Y} cutoffs form at most 15 runs of
+identical values, and, when the body cannot be translated, at selected
+values of \eqn{y}.  For
+Typst output the \eqn{\hat{\tau}} table is enclosed in brackets and
+its rules are not shown.  These extra displays are not produced when
+\code{which} is given or \code{inline=TRUE}.}
 
 \usage{
 \method{latex}{cph}(object, title,
@@ -28,7 +55,8 @@ digits=.Options$digits, size="", \dots) # ols fit
 
 \method{latex}{orm}(object, title, file, append, which, varnames,
 columns, inline, before, after, pretrans, caption,
-digits=.Options$digits, size="", intercepts=nrp < 10, \dots) # for orm fit
+digits=.Options$digits, size="", intercepts=nrp < 10, tau=NULL,
+ytrans_table=FALSE, \dots) # for orm fit
 
 \method{latex}{pphsm}(object, title, file, append, which=NULL, varnames,
 columns, inline, before, after, pretrans, caption,
@@ -68,6 +96,11 @@ last entry in \code{object$surv.summary}, underlying survival estimates at
 \item{intercepts}{for \code{orm} fits.  Default is to print intercepts
 	if they are fewer than 10 in number.  Set to \code{TRUE} or
 	\code{FALSE} to force.}
+\item{tau}{for \code{orm} fits with Y-dependent effects.  Default is to
+	show the \eqn{\hat{\tau}} table if \code{ytrans} has at most 10
+	columns.  Set to \code{TRUE} or \code{FALSE} to force.}
+\item{ytrans_table}{for \code{orm} fits with Y-dependent effects.  Set
+	to \code{TRUE} to tabulate \eqn{g(y)}; see Description.}
 \item{\dots}{ignored}
 }
 \value{

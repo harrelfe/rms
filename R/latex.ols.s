@@ -39,7 +39,7 @@ latex.ols <-
                      append=append)
   ltx <- latexrms(f, file=file, append=TRUE, which=which, varnames=varnames, 
                   columns=columns, 
-                  before=before, after=after, prefix="X\\hat{\\beta}",
+                  before=before, after=after, prefix="X\\hat{{\\beta}}",
                   inline=inline, 
                   pretrans=pretrans, digits=digits, size=size)
   if(inline) return(ltx)

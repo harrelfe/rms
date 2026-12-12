@@ -127,7 +127,7 @@ latex.cph <-
     latexrms(f, file='', append=TRUE, which=which, varnames=varnames,
              columns=columns,
              before=before, after=after,
-             prefix=if(!whichThere)"X\\hat{\\beta}" else NULL,
+             prefix=if(!whichThere)"X\\hat{{\\beta}}" else NULL,
              intercept=Intercept, inline=inline,
              pretrans=pretrans, digits=digits, size=size)
   if(inline) return(ltx)

@@ -877,7 +877,7 @@ prModFit <- function(x, title, w, digits=4, coefs=TRUE, footer=NULL,
         betan <- switch(lang,
                         plain = 'Beta',
                         html  = htmlGreek('beta'),
-                        latex = '$\\hat{\\beta}$',
+                        latex = '$\\hat{{\\beta}}$',
                         typst = '$hat(beta)$')
 
         B   <- obj$bayes
@@ -923,7 +923,7 @@ prModFit <- function(x, title, w, digits=4, coefs=TRUE, footer=NULL,
                       'P(>|Z|)' =
                         formatNP(P, 4, lang=lang, pvalue=TRUE))
         if(lang == 'latex')
-          colnames(U) <- c('$\\hat{\\beta}$', 'S.E.', 'Wald $Z$',
+          colnames(U) <- c('$\\hat{{\\beta}}$', 'S.E.', 'Wald $Z$',
                            '$P(>|Z|)$')
         else if(lang == 'html')
             colnames(U) <- c(htmlGreek('beta'),   # did have cca

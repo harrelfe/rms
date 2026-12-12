@@ -45,7 +45,7 @@ latex.psm <-
   ltx <- latexrms(f, append=TRUE, which=which,
                   varnames=varnames, columns=columns,
                   before=before, after=after,
-                  prefix=if(whichNot)"X\\hat{\\beta}" else NULL,
+                  prefix=if(whichNot)"X\\hat{{\\beta}}" else NULL,
                   inline=inline,pretrans=pretrans, digits=digits,
                   size=size)
   if(inline) return(ltx)
