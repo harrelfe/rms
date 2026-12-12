@@ -199,8 +199,10 @@ yo  <- round(x1o + 0.3 * x2o + rnorm(n), 1)
 # Center ytrans using the mean of the raw sample values of yo, not the
 # mean of whatever subset ytrans happens to be called on internally
 # (e.g. the distinct Y levels) -- see orm's own ytrans documentation.
-ybar <- mean(yo)
-g    <- orm(yo ~ x1o + x2o, yde = ~ x2o, ytrans = function(y) y - ybar)
+# ytrans must be self-contained, so store the mean as an argument default
+yt   <- function(y, ybar) y - ybar
+formals(yt)$ybar <- mean(yo)
+g    <- orm(yo ~ x1o + x2o, yde = ~ x2o, ytrans = yt)
 dg  <- data.frame(x1o=c(0,0), x2o=c(-1,1))
 predict(g, dg, type='fitted.ind')  # Prob(Y=j), including the Y-dependent effect
 predict(g, dg, type='mean')        # mean(Y), computed without an N x k matrix

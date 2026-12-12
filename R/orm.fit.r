@@ -333,7 +333,12 @@
 #'   matrix (one column per distinct Y value beyond the first two),
 #'   giving each `yde` predictor a saturated (fully flexible) Y-
 #'   dependent effect shape. `ytrans="all"` requires no censoring and
-#'   `k <= 50` distinct Y values.
+#'   `k <= 50` distinct Y values. A user-supplied `ytrans` is stored
+#'   in the fit after being processed by [Hmisc::compactFunction()],
+#'   so it must be self-contained: supply auxiliary values such as
+#'   means as argument defaults (e.g., `formals(yt)$bar <- mean(y)`)
+#'   rather than referring to objects in the workspace, otherwise an
+#'   error results.
 #' @param offset optional numeric vector containing an offset on the
 #'   logit scale
 #' @param initial vector of initial parameter estimates, beginning
@@ -871,7 +876,11 @@ orm.fit <- function(x=NULL, y, cluster=NULL,
         if(length(use)) Z[cbind(use, e[use] - 2L)] <- 1L
         Z
       }
+      # Claude Opus 5.5 High 2026-12-12          1 line
+      formals(ytrans)$ylevels <- ylevfull   # literal values, not a variable reference
     }
+    # Claude Opus 5.5 High 2026-12-12          1 line
+    ytrans    <- compactFunction(ytrans, 'ytrans')  # self-contained, no captured environment
     ytransmat <- ytrans(ylevels)
     if(! is.matrix(ytransmat)) ytransmat <- matrix(ytransmat, ncol=1)
     if(nrow(ytransmat) != k + 1L)

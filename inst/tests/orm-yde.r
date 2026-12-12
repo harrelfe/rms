@@ -16,7 +16,8 @@ bfit <- function() {
 }
 
 n <- 1000
-ident <- function(y) y - ybar
+# Claude Opus 5.5 High 2026-12-12          1 line
+ident <- function(y, ybar) y - ybar   # self-contained: ybar set via formals below
 betatau <- function(fit) {
   cof <- coef(fit)
   l <- length(cof)
@@ -26,6 +27,7 @@ for(i in 1:10) {
   cat('Seed:', i, '\n\n')
   set.seed(i)
   x <- runif(n); y <- runif(n); ybar <- mean(y)
+  formals(ident)$ybar <- ybar
   f <- orm(y ~ x, ~x, ytrans=ident, trace=1)
   cat('blrm MLE:', bfit(), '\n')
   if(f$fail) cat('orm fit failed\n') else {

@@ -176,6 +176,8 @@ impactPO <- function(formula,
       if(length(use)) Z[cbind(use, e[use])] <- 1L
       Z
       }
+    # Claude Opus 5.5 High 2026-12-12          1 line
+    formals(ytrans.ppo)$ylevels <- ylev  # literal values so orm can compact it
     g <- orm(formula.ppo, yde=nonpo, ytrans=ytrans.ppo, data=data, ...)
     b <- predict(g, newdata, type='fitted.ind')
     if(nrow(newdata) == 1) b <- matrix(b, nrow=1)

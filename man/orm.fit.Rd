@@ -85,7 +85,12 @@ a constructed function producing a \code{k - 2} column 0/1 indicator
 matrix (one column per distinct Y value beyond the first two),
 giving each \code{yde} predictor a saturated (fully flexible) Y-
 dependent effect shape. \code{ytrans="all"} requires no censoring and
-\code{k <= 50} distinct Y values.}
+\code{k <= 50} distinct Y values. A user-supplied \code{ytrans} is stored
+in the fit after being processed by \code{\link[Hmisc:compactFunction]{Hmisc::compactFunction()}},
+so it must be self-contained: supply auxiliary values such as
+means as argument defaults (e.g., \code{formals(yt)$bar <- mean(y)})
+rather than referring to objects in the workspace, otherwise an
+error results.}
 
 \item{offset}{optional numeric vector containing an offset on the
 logit scale}

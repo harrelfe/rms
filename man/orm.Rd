@@ -103,7 +103,12 @@ will) also appear in \code{formula}. Must be given together with
 a function of a vector of Y values returning a matrix with one row
 per Y value and one or more columns, generalizing \code{cppo} in
 \code{rmsb::blrm} to allow more than one Y-dependent shape at once;
-see \code{\link{orm.fit}}. May also be the character string
+see \code{\link{orm.fit}}.  The function is stored in the fit object
+after being processed by \code{\link[Hmisc]{compactFunction}}, so it
+must be self-contained: supply auxiliary values such as means as
+argument defaults (e.g., \code{formals(yt)$bar <- mean(y)}) rather
+than referring to objects in the workspace, otherwise an error
+results. May also be the character string
 \code{"all"}: for discrete Y with 50 or fewer distinct values and no
 censoring, this creates a \code{k - 2} parameter transformation that
 fits a saturated model, giving each predictor named in \code{yde} a

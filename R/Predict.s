@@ -60,7 +60,9 @@ Predict <-
   if(isblrm) cppo <- fit$cppo
   if(partialpo && isblrm && ! length(cppo))
     stop('only implemented for constrained partial PO models')
-  ylevels   <- if(isblrm || isborm) fit$ylevels else fit$yunique
+  # Claude Opus 5.5 High 2026-12-12          1 line
+  # borm() stores the Y levels as yunique (as orm does), blrm() as ylevels
+  ylevels   <- if(isblrm || (isborm && length(fit$ylevels))) fit$ylevels else fit$yunique
   if(islrm || isorm || isblrm || isborm) {
     if(kintgiven && ! length(ycut)) ycut <- ylevels[kint + 1]
     if(length(ycut) && ! kintgiven)
