@@ -338,7 +338,12 @@
 #'   so it must be self-contained: supply auxiliary values such as
 #'   means as argument defaults (e.g., `formals(yt)$bar <- mean(y)`)
 #'   rather than referring to objects in the workspace, otherwise an
-#'   error results.
+#'   error results. When `ytrans` uses a spline such as `rcspline.eval`,
+#'   give the knots as numbers (e.g. as an argument default) rather than
+#'   computing them from the data `ytrans` is applied to (`nk=`,
+#'   `quantile(y, ...)`), since such knots change with the vector of Y
+#'   values passed. Unnamed (or partly named) `ytrans` columns are named
+#'   `g` (one column) or `g1`, `g2`, ... in the `tau` coefficient names.
 #' @param offset optional numeric vector containing an offset on the
 #'   logit scale
 #' @param initial vector of initial parameter estimates, beginning
@@ -886,6 +891,8 @@ orm.fit <- function(x=NULL, y, cluster=NULL,
     # Claude Opus 5.5 High 2026-12-12          1 line
     ytrans    <- compactFunction(ytrans, 'ytrans')  # self-contained, no captured environment
     ytransmat <- ytrans(ylevels)
+    # Claude Opus 5.5 2026-12-13          1 line
+    oldClass(ytransmat) <- NULL   # e.g. pol()'s class 'rms' keeps [ from dropping dims
     if(! is.matrix(ytransmat)) ytransmat <- matrix(ytransmat, ncol=1)
     if(nrow(ytransmat) != k + 1L)
       stop("ytrans(ylevels) must return a matrix with k+1 = ", k + 1L, " rows")
@@ -896,12 +903,13 @@ orm.fit <- function(x=NULL, y, cluster=NULL,
     # trusted only when every column has a real, non-empty name -- a
     # bare-symbol ytrans like function(y) cbind(y, y^2) gets cbind()'s
     # own auto-inferred, partial names (c("y","")), not a deliberate
-    # label set. No names (or any blank) -> generic yt1,yt2,... (just
-    # "yt", no number, when there is only one column); a full set of
+    # label set. No names (or any blank) -> generic g1,g2,... (just
+    # "g", no number, when there is only one column; g is the symbol
+    # latex.orm uses for ytrans); a full set of
     # names that isn't unique is an error, not a silent fallback.
     ytransname <- dimnames(ytransmat)[[2]]
     if(! length(ytransname) || any(ytransname == ''))
-      ytransname <- if(myde == 1L) 'yt' else paste0('yt', 1 : myde)
+      ytransname <- if(myde == 1L) 'g' else paste0('g', 1 : myde)
     else if(anyDuplicated(ytransname))
       stop("ytrans's column names must be unique")
     tauname <- as.vector(outer(zname, ytransname, paste, sep=" * "))

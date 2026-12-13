@@ -90,7 +90,12 @@ in the fit after being processed by \code{\link[Hmisc:compactFunction]{Hmisc::co
 so it must be self-contained: supply auxiliary values such as
 means as argument defaults (e.g., \code{formals(yt)$bar <- mean(y)})
 rather than referring to objects in the workspace, otherwise an
-error results.}
+error results. When \code{ytrans} uses a spline such as \code{rcspline.eval},
+give the knots as numbers (e.g. as an argument default) rather than
+computing them from the data \code{ytrans} is applied to (\verb{nk=},
+\code{quantile(y, ...)}), since such knots change with the vector of Y
+values passed. Unnamed (or partly named) \code{ytrans} columns are named
+\code{g} (one column) or \code{g1}, \code{g2}, ... in the \code{tau} coefficient names.}
 
 \item{offset}{optional numeric vector containing an offset on the
 logit scale}

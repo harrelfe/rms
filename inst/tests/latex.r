@@ -38,11 +38,15 @@ stopifnot(length(f$assign$x1) == 3)   # stored assign still includes tau
 
 # Full typesetting of Z tau g(y)
 stopifnot(any(grepl('Z\\tau g(y)', w, fixed=TRUE)))
-stopifnot(any(grepl('\\hat{{\\tau}}=', w, fixed=TRUE)))
+# Z tau-hat g(y) expanded row by row; the tau-hat table on request
+stopifnot(any(grepl('Z\\hat{{\\tau}}g(y)= &', w, fixed=TRUE)))
+stopifnot(! any(grepl('\\hat{{\\tau}}= &', w, fixed=TRUE)))
+w <- capture.output(latex(f, file='', intercepts=FALSE, tau=TRUE))
+stopifnot(any(grepl('\\hat{{\\tau}}= &', w, fixed=TRUE)))
 tau <- coef(f)[c('x1 * event', 'x2=c * event2')]
 for(u in tau) stopifnot(any(grepl(format(u, digits=7), w, fixed=TRUE)))
 # Default: g(y) from the ytrans formula; ytrans_table=TRUE: piecewise
-stopifnot(any(grepl('g_{\\mathrm{event2}}(y)= & [y\\geq 21]', w, fixed=TRUE)))
+stopifnot(any(grepl('g_{2}(y)= & [y\\geq 21] \\\\', w, fixed=TRUE)))
 w <- capture.output(latex(f, file='', intercepts=FALSE, ytrans_table=TRUE))
 stopifnot(any(grepl('20 \\leq y < 21', w, fixed=TRUE)))
 
@@ -55,7 +59,7 @@ f <- orm(y2 ~ x1 + rcs(x3, 4) + x4, ~ rcs(x3, 4) + lsp(x4, 0), ytrans=yt)
 w <- capture.output(latex(f, file='', intercepts=FALSE))
 w
 stopifnot(any(grepl("\\mathrm{x_{3}}''= &", w, fixed=TRUE)))
-stopifnot(any(grepl('g_{\\mathrm{quad}}(y)= & \\frac{(y - ', w, fixed=TRUE)))
+stopifnot(any(grepl('g_{2}(y)= & \\frac{(y - ', w, fixed=TRUE)))
 
 # ytrans='all'
 y3 <- sample(0 : 4, n, TRUE)
@@ -76,9 +80,61 @@ set.seed(1); x <- runif(100)
 y <- round(runif(100), 3)
 y <- cutGn(y, m=10)
 f <- orm(y ~ pol(x, 2), ~ x, I)
-w <- capture.output(latex(f, file=''))
+stopifnot(identical(names(coef(f))[length(coef(f))], 'x * g'))
+w <- capture.output(latex(f, file='', tau=TRUE))
 w
 stopifnot(any(grepl('\\begin{array}{l|r} & g \\\\', w, fixed=TRUE)))
 stopifnot(any(grepl('g(y)= & y \\\\', w, fixed=TRUE)))
 w <- capture.output(latex(f, file='', ytrans_table=TRUE))
 stopifnot(any(grepl('0.2889 \\leq y < 0.3944', w, fixed=TRUE)))
+
+
+# ytrans using rcspline.eval: Z tau-hat g(y) expanded per element of Z
+# (h_j(y) = sum_k tau_jk g_k(y)), with y' defined like x'; generic
+# column names g1, g2 for the unnamed ytrans columns
+g <- function(y) rcspline.eval(y, c(.3, .5, .7), inclx=TRUE)
+f <- orm(y ~ rcs(x, 3), ~ rcs(x, 3), g)
+stopifnot(identical(names(coef(f))[-(1 : f$non.slopes)],
+                    c('x', "x'", 'x * g1', "x' * g1", 'x * g2', "x' * g2")))
+w <- capture.output(latex(f, file='', intercepts=FALSE))
+w
+tau <- vapply(coef(f)[c('x * g1', 'x * g2')], format, '', digits=7)
+stopifnot(any(grepl(paste0('\\mathrm{x}\\,(', tau[1], 'y - ',
+                           substring(tau[2], 2), "y')"), w, fixed=TRUE)))
+stopifnot(any(grepl("y'= & 6.25(y-0.3)_{+}^{3} - 12.5(y-0.5)_{+}^{3} + 6.25(y-0.7)_{+}^{3}",
+                    w, fixed=TRUE)))
+stopifnot(any(grepl("\\mathrm{x}'= & ", w, fixed=TRUE)))
+# Knots from an argument default, combined with an event indicator
+g2 <- function(y, k=c(.3, .5, .7)) cbind(ev=1 * (y > .8), rcspline.eval(y, k, inclx=TRUE))
+f2 <- orm(y ~ x, ~ x, g2)
+w <- capture.output(latex(f2, file='', intercepts=FALSE))
+stopifnot(any(grepl("[y>0.8] + ", w, fixed=TRUE)), any(grepl("y'= &", w, fixed=TRUE)))
+# Knots computed inside ytrans: taken from the stored knots attribute
+g3 <- function(y) rcspline.eval(y, quantile(y, c(.2, .5, .8)), inclx=TRUE)
+f3 <- orm(y ~ x, ~ x, g3)
+w <- capture.output(latex(f3, file='', intercepts=FALSE))
+stopifnot(any(grepl("y'= & ", w, fixed=TRUE)))
+# A stored matrix that does not match the parsed spline: no expansion
+f4 <- f
+f4$ytransmat[, 2] <- 2 * f4$ytransmat[, 2]
+w <- capture.output(latex(f4, file='', intercepts=FALSE))
+stopifnot(! any(grepl('Z\\hat{{\\tau}}g(y)', w, fixed=TRUE)),
+          any(grepl('\\mathrm{ytrans}(y)', w, fixed=TRUE)))
+# User-supplied gtex, gtex=FALSE, and a failing gtex
+w <- capture.output(latex(f, file='', intercepts=FALSE,
+       gtex=function(tau, digits) paste0(format(tau['g1'], digits=digits), 'h(y)')))
+stopifnot(any(grepl(paste0('(', format(coef(f)['x * g1'], digits=7), 'h(y))'), w, fixed=TRUE)))
+w <- capture.output(latex(f, file='', intercepts=FALSE, gtex=FALSE))
+stopifnot(! any(grepl('Z\\hat{{\\tau}}g(y)', w, fixed=TRUE)),
+          any(grepl('\\hat{{\\tau}}= &', w, fixed=TRUE)))
+w <- withCallingHandlers(
+       capture.output(latex(f, file='', intercepts=FALSE, gtex=function(tau) stop('x'))),
+       warning=function(cond) invokeRestart('muffleWarning'))
+stopifnot(! any(grepl('Z\\hat{{\\tau}}g(y)', w, fixed=TRUE)))
+
+# ytrans returning an rms-classed matrix (pol): fits, and g(y) is written out
+g <- function(y) pol(y, 2)
+f <- orm(y ~ rcs(x, 4), ~ pol(x, 2), g)
+stopifnot(is.null(oldClass(f$ytransmat)) || identical(class(f$ytransmat), c('matrix', 'array')))
+w <- capture.output(latex(f, file='', intercepts=FALSE))
+stopifnot(any(grepl('g_{2}(y)= & y^{2} \\\\', w, fixed=TRUE)), any(grepl('Z\\hat{{\\tau}}g(y)= &', w, fixed=TRUE)))

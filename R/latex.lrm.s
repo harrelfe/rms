@@ -102,7 +102,7 @@ latex.orm <-
            append=FALSE, which, varnames, columns=65, inline=FALSE, 
            before=if(inline)"" else "&", after="",
            pretrans=TRUE, caption=NULL, digits=.Options$digits, size='',
-           intercepts=nrp < 10, tau=NULL, ytrans_table=FALSE, ...)
+           intercepts=nrp < 10, tau=NULL, gtex=NULL, ytrans_table=FALSE, ...)
 {
   f <- object
 
@@ -202,7 +202,7 @@ latex.orm <-
   w <- c(w, z)
   # Claude Opus 5.5 2026-12-12          3 lines
   if(ydep && hdr)
-    w <- c(w, latexYde(f, varnames=varnames, digits=digits, tau=tau,
+    w <- c(w, latexYde(f, varnames=varnames, digits=digits, tau=tau, gtex=gtex,
                        ytrans_table=ytrans_table, columns=columns, xtex=z))
   if(length(clustername)) {
     extra <- if(length(mixrename)) paste0('u &\\sim& \\mathcal{N}(0, 1)\\\\') else
@@ -238,6 +238,35 @@ latexYdeEsc <- function(x) {
 ##' @noRd
 latexYdeNum <- function(x, digits)
   vapply(x, function(u) latexSN(format(u, digits=digits)), '')
+
+##' Definitions of the Nonlinear Restricted Cubic Spline Basis Functions
+##'
+##' One row "x'= & ..." per nonlinear basis function (x', x'', ...),
+##' each written as a sum of truncated cubic terms (x - t)_+^3, scaled
+##' as rcspline.eval() scales them (norm=2, as used by rcs()).
+##' @param knots knot locations
+##' @param nam LaTeX for the variable, e.g. \mathrm{x} or y
+##' @return character vector of array rows
+##' @noRd
+latexRcsDefs <- function(knots, nam, digits, norm=2) {
+  nk   <- length(knots)
+  kf   <- vapply(abs(knots), format, '', digits=digits)
+  kstr <- paste0(ifelse(knots < 0, '+', '-'), kf)
+  bas  <- c(nam, paste0('(', nam, kstr, ')_{+}^{3}'))
+  defs <- character(0)
+  for(k in seq_len(nk - 2)) {
+    u <- rep(0, nk - 1)
+    u[k + 1] <- 1
+    b <- unclass(rcspline.restate(knots, u, x=nam, norm=norm, before='', after=''))
+    b <- b[seq_len(nk + 1)]     # linear coefficient, then one per knot
+    nz  <- which(abs(b) > 1e-10 * max(abs(b)))
+    trm <- paste0(ifelse(b[nz] < 0, ' - ', ' + '),
+                  latexYdeNum(abs(b[nz]), digits), bas[nz], collapse='')
+    trm <- sub('^ \\+ ', '', sub('^ - ', '-', trm))
+    defs <- c(defs, paste0(nam, strrep("'", k), '= & ', trm, ' \\\\'))
+  }
+  defs
+}
 
 ##' LaTeX Names of the Columns of the yde Design Matrix Z
 ##'
@@ -296,20 +325,7 @@ latexYdeNames <- function(f, vmap=NULL, digits=4) {
     else if(a == 4) {     # rcs: x, x', x'', ... with x' etc. defined
       nk <- length(prm)
       r  <- c(nam, paste0(nam, strrep("'", seq_len(nk - 2))))
-      for(k in seq_len(nk - 2)) {
-        u <- rep(0, nk - 1)
-        u[k + 1] <- 1
-        b <- unclass(rcspline.restate(prm, u, x=nam, before='', after=''))
-        b <- b[seq_len(nk + 1)]     # linear coefficient, then one per knot
-        kf   <- vapply(abs(prm), format, '', digits=digits)
-        kstr <- paste0(ifelse(prm < 0, '+', '-'), kf)
-        bas <- c(nam, paste0('(', nam, kstr, ')_{+}^{3}'))
-        nz  <- which(abs(b) > 1e-10 * max(abs(b)))
-        trm <- paste0(ifelse(b[nz] < 0, ' - ', ' + '),
-                      latexYdeNum(abs(b[nz]), digits), bas[nz], collapse='')
-        trm <- sub('^ \\+ ', '', sub('^ - ', '-', trm))
-        defs <- c(defs, paste0(r[k + 1], '= & ', trm, ' \\\\'))
-      }
+      defs <- c(defs, latexRcsDefs(prm, nam, digits))
       anyplus <- TRUE
     }
     else if(a %in% c(5, 7)) {   # catg, scored -- same formatting as latexrms
@@ -366,13 +382,25 @@ latexYdeNames <- function(f, vmap=NULL, digits=4) {
 ##' Translates the body of a simple ytrans function into LaTeX: +, -,
 ##' *, /, ^, parentheses, log, exp, sqrt, abs, pmin, pmax, and
 ##' comparisons (typeset as Iverson brackets [y >= 20]); cbind() gives
-##' one component per column.  Scalar numeric defaults of arguments
+##' one component per column.  Numeric and logical defaults of arguments
 ##' other than the first (e.g. from formals(yt)$bar <- mean(y)) are
-##' substituted.  Anything else returns NULL so the caller can fall back.
+##' substituted, and bar[i] with a literal i is allowed.
+##'
+##' rcspline.eval(y, knots, inclx=, norm=), alone or as a cbind()
+##' component, gives the columns y (when inclx=TRUE), y', y'', ... with
+##' y', ... defined as in rcs().  The knots come from the call when they
+##' are literal values (possibly through an argument default), otherwise
+##' from knots (the knots attribute of the stored ytrans matrix) when
+##' there is only one rcspline.eval() call.  The spline columns are then
+##' recomputed at yvals and compared with the stored columns ytm; any
+##' mismatch returns NULL.  pol(y, d) likewise gives y, y^2, ..., y^d,
+##' verified the same way.  Anything else not handled returns NULL so the
+##' caller can fall back.
 ##' @return named character vector, one element per ytrans column, with
-##'   attribute iverson=TRUE if a comparison was used; or NULL
+##'   attribute iverson=TRUE if a comparison was used and attribute defs
+##'   holding definition rows for y', y'', ...; or NULL
 ##' @noRd
-latexYtrans <- function(fn, ytn, digits) {
+latexYtrans <- function(fn, ytn, digits, knots=NULL, yvals=NULL, ytm=NULL) {
   if(! is.function(fn)) return(NULL)
   fm <- formals(fn)
   if(! length(fm)) return(NULL)
@@ -380,14 +408,32 @@ latexYtrans <- function(fn, ytn, digits) {
   env <- list()
   for(a in names(fm)[-1]) {
     d <- fm[[a]]
-    if(is.numeric(d) && length(d) == 1) env[[a]] <- d
+    ## A default such as c(.3, .5, .7) is stored unevaluated
+    if(is.call(d) && ! length(all.vars(d))) {
+      d <- try(eval(d, baseenv()), silent=TRUE)
+      if(inherits(d, 'try-error')) next
+    }
+    if((is.numeric(d) && length(d) >= 1) || (is.logical(d) && length(d) == 1))
+      env[[a]] <- d
   }
   e <- do.call('substitute', list(body(fn), env))
+  nspl <- sum(all.names(e) == 'rcspline.eval')
   iverson <- FALSE
+  defs <- character(0)
   num <- function(x) {
     s <- format(x, digits=digits)
     if(grepl('e', s)) latexSN(s) else s
   }
+  ## Value of an argument that must not depend on y
+  lit <- function(a, default) {
+    if(is.null(a)) return(default)
+    if(length(all.vars(a))) stop('argument is not a literal value')
+    eval(a, baseenv())
+  }
+  isfun <- function(e, name)
+    is.call(e) && (identical(e[[1]], as.name(name)) ||
+                   identical(e[[1]], call('::', as.name('Hmisc'), as.name(name))) ||
+                   identical(e[[1]], call('::', as.name('rms'), as.name(name))))
   rec <- function(e) {
     if(is.numeric(e) && length(e) == 1) return(num(e))
     if(is.name(e)) {
@@ -415,6 +461,13 @@ latexYtrans <- function(fn, ytn, digits) {
              else paste0('(', one(), ')')
            },
            '{'  = one(),
+           '['  = {
+             if(length(a) != 2 || ! is.numeric(a[[1]]) || ! is.numeric(a[[2]]) ||
+                length(a[[2]]) != 1) stop('unsupported subscript')
+             v <- a[[1]][a[[2]]]
+             if(length(v) != 1 || is.na(v)) stop('bad subscript')
+             num(v)
+           },
            '+'  = if(length(a) == 1) one() else
                     paste(rec(a[[1]]), '+', rec(a[[2]])),
            '-'  = if(length(a) == 1) paste0('-', one()) else
@@ -441,46 +494,126 @@ latexYtrans <- function(fn, ytn, digits) {
            as.numeric =, as.integer =, as.double =, I = one(),
            stop('unsupported function'))
   }
+  ## rcspline.eval() component starting at column pos: its columns
+  spline <- function(e, pos) {
+    mc <- match.call(rcspline.eval, e)
+    a  <- as.list(mc)[-1]
+    if(! is.name(a$x) || as.character(a$x) != yname) stop('spline of y only')
+    if(! is.null(a$knots.only) && ! identical(lit(a$knots.only, FALSE), FALSE))
+      stop('knots.only')
+    if(! is.null(a$pc) && ! identical(lit(a$pc, FALSE), FALSE)) stop('pc')
+    if(! is.null(a$rpm)) stop('rpm')
+    if(! identical(lit(a$type, 'ordinary'), 'ordinary')) stop('type')
+    ## Knots computed in the call (e.g. from quantiles of y) come from
+    ## the stored matrix's knots attribute instead
+    kn <- if(is.null(a$knots) || length(all.vars(a$knots))) NULL else lit(a$knots, NULL)
+    if(! length(kn)) {
+      if(nspl == 1 && length(knots)) kn <- knots
+      else stop('knots not available')
+    }
+    inclx <- lit(a$inclx, FALSE)
+    norm  <- lit(a$norm, 2)
+    if(! is.numeric(kn) || length(kn) < 3 || ! is.logical(inclx) ||
+       ! norm %in% 0 : 2) stop('unsupported spline')
+    cols <- c(if(inclx) 'y', paste0('y', strrep("'", seq_len(length(kn) - 2))))
+    ## Verify against the stored ytrans matrix
+    if(! is.numeric(yvals) || ! is.matrix(ytm)) stop('cannot verify')
+    i <- pos + seq_along(cols) - 1L
+    if(max(i) > ncol(ytm)) stop('wrong number of columns')
+    chk <- rcspline.eval(yvals, kn, inclx=inclx, norm=norm)
+    if(! isTRUE(all.equal(matrix(as.numeric(chk), nrow=nrow(ytm)),
+                          matrix(as.numeric(ytm[, i]), nrow=nrow(ytm)),
+                          tolerance=1e-6)))
+      stop('spline does not match the stored ytrans matrix')
+    defs <<- c(defs, latexRcsDefs(kn, 'y', digits, norm=norm))
+    cols
+  }
+  ## pol(y, d) component starting at column pos: y, y^2, ..., y^d
+  polyn <- function(e, pos) {
+    a <- as.list(e)[-1]
+    if(! length(a) || ! is.name(a[[1]]) || as.character(a[[1]]) != yname)
+      stop('pol of y only')
+    d <- if(length(a) >= 2) lit(a[[2]], NULL) else getOption('poly.degree', 2)
+    if(! is.numeric(d) || length(d) != 1 || d < 2) stop('unsupported pol')
+    if(! is.numeric(yvals) || ! is.matrix(ytm)) stop('cannot verify')
+    i <- pos + seq_len(d) - 1L
+    if(max(i) > ncol(ytm)) stop('wrong number of columns')
+    if(! isTRUE(all.equal(outer(as.numeric(yvals), seq_len(d), '^'),
+                          matrix(as.numeric(ytm[, i]), nrow=nrow(ytm)),
+                          tolerance=1e-6)))
+      stop('pol does not match the stored ytrans matrix')
+    c('y', paste0('y^{', 2 : d, '}'))
+  }
+  comp <- function(e, pos)
+    if(isfun(e, 'rcspline.eval')) spline(e, pos)
+    else if(isfun(e, 'pol')) polyn(e, pos)
+    else rec(e)
   r <- try({
     while(is.call(e) && identical(e[[1]], as.name('{')) && length(e) == 2) e <- e[[2]]
     if(is.call(e) && identical(e[[1]], as.name('cbind'))) {
-      a <- as.list(e)[-1]
-      if(length(a) != length(ytn)) stop('wrong number of columns')
-      vapply(a, rec, '')
+      r <- character(0)
+      for(a in as.list(e)[-1]) r <- c(r, comp(a, length(r) + 1L))
+      r
     }
-    else {
-      if(length(ytn) != 1) stop('wrong number of columns')
-      rec(e)
-    }
+    else comp(e, 1L)
   }, silent=TRUE)
-  if(inherits(r, 'try-error')) return(NULL)
+  if(inherits(r, 'try-error') || length(r) != length(ytn)) return(NULL)
+  r <- as.vector(r)
   names(r) <- ytn
   attr(r, 'iverson') <- iverson
+  attr(r, 'defs')    <- defs
   r
+}
+
+##' Linear Combination of g(y) Components as LaTeX
+##'
+##' h(y) = sum_k coef[k] g_k(y), with each g_k given as LaTeX in ex;
+##' a component with a top-level sign is parenthesized.
+##' @noRd
+latexYdeComb <- function(coef, ex, digits) {
+  toppm <- function(s) {
+    ch <- strsplit(s, '')[[1]]
+    if(length(ch) && ch[1] == '-') return(TRUE)
+    d <- cumsum(ch %in% c('(', '[', '{')) - cumsum(ch %in% c(')', ']', '}'))
+    any(ch %in% c('+', '-') & d == 0)
+  }
+  nz <- which(coef != 0)
+  if(! length(nz)) return('0')
+  e  <- ex[nz]
+  e  <- ifelse(vapply(e, toppm, TRUE), paste0('(', e, ')'), e)
+  sp <- ifelse(grepl('^[0-9.]', e), '\\,', '')
+  t  <- paste0(ifelse(coef[nz] < 0, ' - ', ' + '),
+               latexYdeNum(abs(coef[nz]), digits), sp, e, collapse='')
+  sub('^ \\+ ', '', sub('^ - ', '-', t))
 }
 
 ##' LaTeX Display of Z, tau-hat and g(y) for an orm yde Fit
 ##' @param f orm fit with qyde > 0
 ##' @param varnames display names for the main model's predictors (as
 ##'   given to latex.orm)
-##' @param tau show the tau-hat table?  Default: m <= 10
+##' @param tau show the tau-hat table?  Default: m <= 10 when the
+##'   Z tau-hat g(y) expansion is not shown
+##' @param gtex NULL to construct h_j(y) = sum_k tau_jk g_k(y) from the
+##'   translated ytrans when possible, FALSE for no expansion, or a
+##'   function(tau, digits) returning LaTeX for h_j(y) from row j of
+##'   tau-hat (a vector named by the ytrans columns)
 ##' @param xtex the X beta-hat LaTeX already produced, used to avoid
 ##'   repeating the [c] and (x)_+ definitions
 ##' @return character vector of LaTeX lines
 ##' @noRd
-latexYde <- function(f, varnames=NULL, digits=4, tau=NULL,
+latexYde <- function(f, varnames=NULL, digits=4, tau=NULL, gtex=NULL,
                      ytrans_table=FALSE, columns=65, xtex=character(0)) {
   q   <- f$qyde
   ytm <- f$ytransmat
   if(! is.matrix(ytm)) ytm <- matrix(ytm, ncol=1)
   m   <- ncol(ytm)
-  if(! length(tau)) tau <- m <= 10
   ## Same naming rule as orm.fit() uses for the tau coefficients
   ytn <- dimnames(ytm)[[2]]
   named <- length(ytn) && all(ytn != '')
   if(! named)
-    ytn <- if(m == 1L) 'yt' else paste0('yt', seq_len(m))
+    ytn <- if(m == 1L) 'g' else paste0('g', seq_len(m))
   isall <- identical(f$ytrans.type, 'all')
+  yl    <- f$yunique
 
   at   <- f$Design
   vmap <- NULL
@@ -493,13 +626,51 @@ latexYde <- function(f, varnames=NULL, digits=4, tau=NULL,
 
   cof <- f$coefficients
   nc  <- length(cof)
-  Tau <- matrix(cof[(nc - q * m + 1) : nc], nrow=q, ncol=m)
+  Tau <- matrix(cof[(nc - q * m + 1) : nc], nrow=q, ncol=m,
+                dimnames=list(NULL, ytn))
 
-  ## Labels for the elements of g(y): the ytrans column names, or
-  ## g, g_1, g_2, ... when ytrans did not name its columns
-  glab  <- if(named) paste0('\\mathrm{', latexYdeEsc(ytn), '}')
+  ## g(y) as LaTeX, one element per column: y for an identity ytrans
+  ## (e.g. ytrans=I), otherwise translated from the body of ytrans
+  gx <- NULL
+  if(! isall) {
+    ident <- m == 1 && is.numeric(yl) &&
+             isTRUE(all.equal(as.numeric(ytm[, 1]), as.numeric(yl)))
+    gx <- if(ident) structure('y', iverson=FALSE)
+          else latexYtrans(f$ytrans, ytn, digits, knots=attr(ytm, 'knots'),
+                           yvals=yl, ytm=ytm)
+  }
+
+  ## h_j(y) = sum_k tau_jk g_k(y), the y-dependent modifier of the
+  ## effect of the jth element of Z, from gtex or from gx
+  hj <- NULL
+  if(is.function(gtex)) {
+    hj <- try(vapply(seq_len(q), function(j) {
+      h <- if('digits' %in% names(formals(gtex))) gtex(Tau[j, ], digits=digits)
+           else gtex(Tau[j, ])
+      if(! is.character(h) || length(h) != 1) stop('gtex must return one character string')
+      h
+    }, ''), silent=TRUE)
+    if(inherits(hj, 'try-error')) {
+      warning('gtex failed (', trimws(as.character(attr(hj, 'condition')$message)),
+              '); Z tau g(y) is not expanded')
+      hj <- NULL
+    }
+  }
+  else if(! isFALSE(gtex) && length(gx))
+    hj <- vapply(seq_len(q), function(j) latexYdeComb(Tau[j, ], gx, digits), '')
+  if(! length(tau)) tau <- m <= 10 && ! length(hj)
+
+  ## Labels for the elements of g(y): g, or g_1, g_2, ..., numbered by
+  ## column (for ytrans='all', the Y levels the columns stand for).
+  ## When g(y) cannot be written out, a column name the user gave in
+  ## ytrans (not one generated from the argument name, as pol(y, 2)
+  ## gives y and y^2) is shown in parentheses next to that element
+  glab  <- if(isall) paste0('\\mathrm{', latexYdeEsc(ytn), '}')
            else if(m == 1) 'g' else paste0('g_{', seq_len(m), '}')
-  gname <- if(named) paste0('g_{', glab, '}(y)') else paste0(glab, '(y)')
+  gname <- paste0(glab, '(y)')
+  ya    <- names(formals(f$ytrans))[1]
+  auto  <- ! named | ytn %in% c(ya, paste0(ya, '^', 2 : 20))
+  gnote <- ifelse(auto, '', paste0('\\quad(\\mathrm{', latexYdeEsc(ytn), '})'))
   rows <- character(0)
   ## Pandoc's LaTeX math reader (used for Typst output) flattens a nested
   ## array into the outer one unless it has delimiters, so for Typst the
@@ -534,17 +705,38 @@ latexYde <- function(f, varnames=NULL, digits=4, tau=NULL,
                             head, ' \\\\ \\hline ', paste(body, collapse=' \\\\{} '),
                             '\\end{array}', rb, ' \\\\'))
   }
-  else
+  else if(! length(hj))
     rows <- c(rows, paste0('\\hat{{\\tau}}= & ', q, '\\times ', m,
                            '~\\mathrm{matrix~not~shown} \\\\'))
 
+  if(length(hj)) {
+    ## Z tau-hat g(y) = sum_j z_j h_j(y), packed into lines
+    trm <- paste0(zn, '\\,(', hj, ')')
+    wid <- nchar(gsub('\\\\[A-Za-z]+|[{}_^]', '', trm))
+    lin <- character(0)
+    cur <- ''
+    cw  <- 0
+    for(j in seq_len(q)) {
+      if(nchar(cur) && cw + wid[j] > columns) {
+        lin <- c(lin, cur)
+        cur <- ''
+        cw  <- 0
+      }
+      cur <- paste0(cur, if(j > 1) ' + ', trm[j])
+      cw  <- cw + wid[j] + 3
+    }
+    lin  <- c(lin, cur)
+    rows <- c(rows, paste0(c('Z\\hat{{\\tau}}g(y)= & ', rep('& ~~', length(lin) - 1)),
+                           lin, ' \\\\'))
+  }
+
   ## g(y)
-  yl   <- f$yunique
   ylab <- if(is.numeric(yl)) vapply(yl, format, '', digits=digits)
           else paste0('\\mathrm{', latexYdeEsc(as.character(yl)), '}')
   if(m > 1 && ! isall)
     rows <- c(rows, paste0('g(y)= & \\left[\\begin{array}{c}',
-                           paste(gname, collapse=' \\\\{} '),
+                           paste(if(length(gx)) gname else paste0(gname, gnote),
+                                 collapse=' \\\\{} '),
                            '\\end{array}\\right] \\\\'))
   iverson <- FALSE
   if(isall) {
@@ -578,12 +770,7 @@ latexYde <- function(f, varnames=NULL, digits=4, tau=NULL,
       done <- TRUE
     }
     if(! done) {
-      ## Identity ytrans (e.g. ytrans=I): g(y) = y
-      ident <- m == 1 && is.numeric(yl) &&
-               isTRUE(all.equal(as.numeric(ytm[, 1]), as.numeric(yl)))
-      gx <- if(ident) 'y' else latexYtrans(f$ytrans, ytn, digits)
       if(length(gx)) {
-        if(! ident) iverson <- attr(gx, 'iverson')
         rows <- c(rows,
                   if(m == 1) paste0('g(y)= & ', gx, ' \\\\')
                   else paste0(gname, '= & ', gx, ' \\\\'))
@@ -609,6 +796,13 @@ latexYde <- function(f, varnames=NULL, digits=4, tau=NULL,
   ## Definitions: rcs basis functions, then [c], (x)_+ and [a] if not
   ## already given in the X beta-hat display
   defs <- zz$defs
+  ## g(y) used in the display (or in the expansion): define y', y'', ...
+  ## and the Iverson bracket
+  if(length(gx) && (! done || (length(hj) && ! is.function(gtex)))) {
+    defs    <- c(defs, attr(gx, 'defs'))
+    if(length(attr(gx, 'defs'))) zz$anyplus <- TRUE
+    iverson <- isTRUE(attr(gx, 'iverson'))
+  }
   xt   <- paste(xtex, collapse=' ')
   if(zz$anyivar && ! grepl('[c]= &', xt, fixed=TRUE))
     defs <- c(defs, '[c]= & 1~\\mathrm{if~subject~is~in~group}~c,~0~\\mathrm{otherwise} \\\\')

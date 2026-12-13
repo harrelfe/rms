@@ -118,7 +118,16 @@ mean-center any column it produces, using that column's own sample
 mean, when the uncentered column's values have a mean far from zero.
 See the Examples section below, where the means are computed and
 stored for later use. When \code{ytrans} produces column names, these
-are used as part of the names given to the \code{tau} parameters.
+are used as part of the names given to the \code{tau} parameters;
+otherwise (or if any column name is blank) the names \code{g} (one
+column) or \code{g1}, \code{g2}, \ldots are used.
+When \code{ytrans} uses a spline such as \code{rcspline.eval}, give the
+knots as numbers, e.g. \code{function(y, k=c(1, 5, 10)) rcspline.eval(y, k,
+inclx=TRUE)}, rather than having them computed from the data passed to
+\code{ytrans} (e.g. with \code{nk=} or \code{quantile(y, ...)}): knots
+computed that way depend on the vector of Y values \code{ytrans} is
+applied to, so another call (for instance on the distinct Y values, or
+on new Y values) gives a different transformation.
 }
 \item{data}{
 data frame to use. Default is the current frame.
