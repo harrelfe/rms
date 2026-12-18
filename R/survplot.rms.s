@@ -30,6 +30,13 @@ survplot.rms <-
   psmfit    <- inherits(fit, 'psm')
 
   if(ggplot && psmfit) return(survplot.orm(fit, ..., conf.int=conf.int, adj.subtitle=adj.subtitle))
+  # Claude Opus 5.5 2026-12-18          5 lines
+  # rmsb::borm fits store neither maxtime (cph) nor the orm fields the
+  # base-graphics code below uses, giving a zero-width time axis and a
+  # labcurve() error.  survplot.orm only needs survest(fit, newdata=),
+  # which survest.borm provides, with or without yde.
+  if(inherits(fit, 'borm'))
+    return(survplot.orm(fit, ..., conf.int=conf.int, adj.subtitle=adj.subtitle))
 
   opar <- par(c('mar', 'xpd'))
   on.exit(par(opar))
