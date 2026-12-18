@@ -20,7 +20,7 @@
 \arguments{
 \item{fit}{result of \code{orm}}
 
-\item{newdata}{data frame defining covariate settings}
+\item{newdata}{data frame defining covariate settings.  If omitted (along with \code{x} and \code{linear.predictors}), predictions are for the observations in the fit; for confidence limits, or for a fit with Y-dependent effects (\code{yde}), the design matrices stored by \code{x=TRUE} are then used.  For a \code{yde} fit give \code{newdata} or nothing, as \code{x} or \code{linear.predictors} alone cannot represent a Y-dependent effect.}
 
 \item{linear.predictors}{linear predictor vector using the reference intercept}
 
@@ -32,7 +32,7 @@
 
 \item{loglog}{set to \code{TRUE} to use the log-log transformatino}
 
-\item{conf.int}{a number between 0-1 with the default of 0.95; set to 0 to not compute CLs}
+\item{conf.int}{a number between 0-1 with the default of 0.95; set to 0 to not compute CLs.  For a fit with Y-dependent effects, limits use the delta method on the linear predictor scale for the intercept at the largest uncensored Y value <= the requested time, with g(y) at that intercept's cutoff.}
 
 \item{what}{specify \code{what='parallel'} to compute the survival probability at the observed linear predictor and time values, both varying; all possible combinations of these are then not created}
 

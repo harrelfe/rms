@@ -800,17 +800,24 @@ ormYdeSurvival <- function(object, precision=7) {
   # arguments, evaluates precision in the enclosing scope instead.
   g <- function(times=numeric(0), newdata=NULL, conf.int=0, parallel=FALSE,
                 forcedf=FALSE, zero=FALSE, precision=7, ...) {
-    if(! length(newdata))
-      stop('Survival() for an orm() fit using yde/ytrans must be called with ',
-           'newdata (the original covariate data frame) -- a bare linear ',
-           'predictor or design matrix (lp=/X=) cannot represent a ',
-           'Y-dependent effect, which varies by level of Y. Call this ',
-           'function as f(newdata=...), or use predict(object, newdata, ',
-           'type="fitted") directly.')
-    if(conf.int)
-      stop('conf.int is not yet implemented for Survival() on an orm() fit using yde/ytrans')
     if(parallel)
       stop('parallel=TRUE is not yet implemented for Survival() on an orm() fit using yde/ytrans')
+    # Claude Opus 5.5 2026-12-18          entire block
+    # Design matrices X and Z come from newdata, or else from those
+    # stored in the fit (x=TRUE).  A bare linear predictor or X alone
+    # cannot represent a Y-dependent effect.
+    if(length(newdata)) {
+      X <- predictrms(object, newdata, type='x')
+      Z <- predictrms(object, newdata, type='x', second=TRUE)
+    } else {
+      X <- object[['x']]
+      Z <- object[['z']]
+      if(is.null(X) || is.null(Z))
+        stop('Survival() for an orm() fit using yde/ytrans must be given newdata, ',
+             'or the fit must have used x=TRUE so that the stored X and Z can be used')
+    }
+    X <- as.matrix(X)
+    Z <- as.matrix(Z)
 
     values   <- vals
     tailinfo <- tl
@@ -831,7 +838,7 @@ ormYdeSurvival <- function(object, precision=7) {
 
     k <- length(values)
 
-    P <- predict(object, newdata, type='fitted')      # n x (k - 1)
+    P <- ormYdeFittedMean(object, X=X, Z=Z, type='fitted')   # n x (k - 1)
     if(! is.matrix(P)) P <- matrix(P, nrow = 1)
     n  <- nrow(P)
     ns <- ncol(P)
@@ -847,6 +854,8 @@ ormYdeSurvival <- function(object, precision=7) {
 
     surv      <- Pfull[cbind(w$Xrow, ints)]
     surv_last <- Pfull[, ns]                            # survival at the last *real* cutpoint, by row
+    # Intercept used for each estimate, for confidence limits
+    jint      <- pmin(ints, ns)
 
     min_uncens <- ranges$u[1]
     max_uncens <- ranges$u[2]
@@ -857,11 +866,72 @@ ormYdeSurvival <- function(object, precision=7) {
       surv[ts > max_fu] <- NA
       use_last <- ts > max_uncens & ts <= max_fu
       surv[use_last] <- surv_last[w$Xrow[use_last]]
+      jint[use_last] <- ns
     } else surv[ts >= max_uncens] <- 0.0
 
-    w <- data.frame(time = ts, surv, Xrow = w$Xrow)
+    xr <- w$Xrow
+    w  <- data.frame(time = ts, surv, Xrow = xr)
     if(n == 1) w$Xrow <- NULL
     row.names(w) <- NULL
+
+    if(conf.int) {
+      # Delta method on the linear predictor scale, as in Survival.orm:
+      # S = F(eta), eta = alpha_j + X beta + Z Tau g(y_{j+1}), whose
+      # gradient wrt (alpha_j, beta, tau) is
+      # (1, X, as.vector(outer(Z, g(y_{j+1})))) -- tau is stored
+      # column-major over the ytrans columns
+      cump  <- eval(object$famfunctions[1])
+      zcrit <- qnorm((1 + conf.int) / 2)
+      G     <- object$ytransmat
+      m     <- ncol(G)
+      q     <- ncol(Z)
+      p     <- ncol(X)
+      qm    <- q * m
+      cof   <- object$coefficients
+      beta  <- cof[ns + seq_len(p)]
+      Tau   <- matrix(cof[ns + p + seq_len(qm)], nrow=q, ncol=m)
+      xb    <- if(p > 0) drop(X %*% beta) else rep(0, n)
+      ZT    <- Z %*% Tau                                    # n x m
+      Gj    <- G[jint + 1L, , drop=FALSE]                   # g at each estimate's cutoff
+      eta   <- cof[jint] + xb[xr] + rowSums(ZT[xr, , drop=FALSE] * Gj)
+
+      est <- ! is.na(surv) & surv > 0 & surv < 1
+      se  <- rep(NA_real_, length(ts))
+      if(any(est)) {
+        r   <- which(est)
+        uj  <- sort(unique(jint[r]))
+        nu  <- length(uj)
+        V   <- as.matrix(infoMxop(object$info.matrix, i = c(uj, ns + seq_len(p + qm))))
+        npar <- nu + p + qm
+        # Process in blocks to bound memory
+        bs <- max(1L, floor(2e6 / npar))
+        for(st in seq(1L, length(r), by=bs)) {
+          rb <- r[st : min(length(r), st + bs - 1L)]
+          M  <- matrix(0, length(rb), npar)
+          M[cbind(seq_along(rb), match(jint[rb], uj))] <- 1
+          if(p > 0) M[, nu + seq_len(p)] <- X[xr[rb], , drop=FALSE]
+          Zr <- Z[xr[rb], , drop=FALSE]
+          Gr <- Gj[rb, , drop=FALSE]
+          for(mm in seq_len(m))
+            M[, nu + p + (mm - 1L) * q + seq_len(q)] <- Zr * Gr[, mm]
+          se[rb] <- sqrt(rowSums((M %*% V) * M))
+        }
+      }
+      w$lower <- cump(eta - zcrit * se)
+      w$upper <- cump(eta + zcrit * se)
+      w$lower[! is.na(w$surv) & w$surv == 1.0] <- 1.0  # matches survival::survfit convention
+      w$upper[! is.na(w$surv) & w$surv == 1.0] <- 1.0
+      w$lower[is.na(w$surv) | w$surv == 0.0] <- NA
+      w$upper[is.na(w$surv) | w$surv == 0.0] <- NA
+      if(zero) {
+        z <- subset(w, time == min(w$time))
+        z$time <- 0; z$surv <- 1; z$lower <- NA; z$upper <- NA
+        w <- rbind(z, w)
+      }
+      row.names(w) <- NULL
+      return(w)
+    }
+
     if(zero) {
       z <- subset(w, time == min(w$time))
       z$time <- 0; z$surv <- 1

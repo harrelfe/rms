@@ -1,13 +1,13 @@
 #' Title survest.orm
 #'
 #' @param fit result of `orm`
-#' @param newdata data frame defining covariate settings
+#' @param newdata data frame defining covariate settings.  If omitted (along with `x` and `linear.predictors`), predictions are for the observations in the fit; for confidence limits, or for a fit with Y-dependent effects (`yde`), the design matrices stored by `x=TRUE` are then used.  For a `yde` fit give `newdata` or nothing, as `x` or `linear.predictors` alone cannot represent a Y-dependent effect.
 #' @param linear.predictors linear predictor vector using the reference intercept
 #' @param x design matrix
 #' @param times times for which estimates are desired; defaults to estimating probabilities of T > t for all uncensored times
 #' @param fun optional transformation of survival probabilities
 #' @param loglog set to `TRUE` to use the log-log transformatino
-#' @param conf.int a number between 0-1 with the default of 0.95; set to 0 to not compute CLs
+#' @param conf.int a number between 0-1 with the default of 0.95; set to 0 to not compute CLs.  For a fit with Y-dependent effects, limits use the delta method on the linear predictor scale for the intercept at the largest uncensored Y value <= the requested time, with g(y) at that intercept's cutoff.
 #' @param what specify `what='parallel'` to compute the survival probability at the observed linear predictor and time values, both varying; all possible combinations of these are then not created
 #' @param ... ignored
 #'
@@ -50,11 +50,14 @@ survest.orm <- function(fit, newdata=NULL, linear.predictors=NULL, x=NULL, times
   if(length(fit$qyde) && fit$qyde > 0) {
     if(what == 'parallel')
       stop('what="parallel" is not yet implemented for an orm() fit using yde/ytrans')
-    if(! length(newdata))
-      stop('survest() for an orm() fit using yde/ytrans must be called with ',
-           'newdata (the original covariate data frame) -- a bare linear ',
-           'predictor or design matrix (linear.predictors=/x=) cannot ',
-           'represent a Y-dependent effect, which varies by level of Y.')
+    # Claude Opus 5.5 2026-12-18          8 lines
+    # Without newdata the X and Z stored in the fit (x=TRUE) are used
+    if(length(x) || length(linear.predictors))
+      stop('for an orm() fit using yde/ytrans give newdata, or neither newdata nor ',
+           'x/linear.predictors to use the X and Z stored in the fit (x=TRUE); ',
+           'a linear predictor or X alone cannot represent a Y-dependent effect')
+    if(! length(newdata) && ! length(times))
+      stop('specify times= if using the X and Z stored in the fit')
     return(S(newdata=newdata, times=times, conf.int=conf.int, forcedf=TRUE, zero=TRUE))
   }
 
@@ -79,10 +82,17 @@ survest.orm <- function(fit, newdata=NULL, linear.predictors=NULL, x=NULL, times
     if(p > 0 && ! lx && ! ln) {
       if(what != 'parallel' && ! lt)
         stop('specify times= if using linear predictors from fit')
-      linear.predictors <- fit$linear.predictors
-      if(conf.int > 0)
-        stop("may not specify conf.int > 0 unless x or newdata given")
-      rnam <- names(linear.predictors)
+      # Claude Opus 5.5 2026-12-18          9 lines
+      # Confidence limits need X: use the X stored in the fit (x=TRUE)
+      if(conf.int > 0) {
+        if(! length(fit[['x']]))
+          stop("may not specify conf.int > 0 unless x or newdata given, or the fit used x=TRUE")
+        x    <- as.matrix(fit[['x']])
+        rnam <- dimnames(x)[[1]]
+      } else {
+        linear.predictors <- fit$linear.predictors
+        rnam <- names(linear.predictors)
+      }
     }
     else {
       if(! lx) x <- predict(fit, newdata, type="x")
