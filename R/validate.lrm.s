@@ -104,6 +104,10 @@ validate.orm <- function(fit, method="boot",
 	B=40, bw=FALSE, rule="aic", type="residual",
 	sls=.05, aics=0, force=NULL, estimates=TRUE, pr=FALSE,  ...)
 {
+  # Claude Opus 5.5 2026-12-18          3 lines
+  if(length(fit$qyde) && fit$qyde > 0)
+    stop('validate is not implemented for orm fits with Y-dependent effects (yde): ',
+         'the indexes to be validated must be further developed for a linear predictor that varies with y')
   k <- fit$non.slopes
   y <- fit[['y']]
   if(length(y)==0) stop("fit did not use x=TRUE, y=TRUE")

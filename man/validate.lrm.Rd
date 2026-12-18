@@ -73,6 +73,8 @@ is returned instead of \eqn{D_{xy}}, and \code{pdm} is reported.
 prints a summary, and optionally statistics for each re-fit
 }
 \details{
+\code{validate.orm} is not implemented for \code{orm} fits with Y-dependent effects (\code{yde}), as the indexes to be validated must be further developed for a linear predictor that varies with Y.
+
 If the original fit was created using penalized maximum likelihood estimation,
 the same \code{penalty.matrix} used with the original
 fit are used during validation.

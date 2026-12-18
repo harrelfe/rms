@@ -47,6 +47,26 @@ predab.resample <-
   
   non.slopes <- num.intercepts(fit.orig, 'coef')
 
+  # Claude Opus 5.5 2026-12-18          entire block
+  # orm fits with Y-dependent effects (yde): the yde design matrix Z
+  # (stored by orm when x=TRUE) is resampled along with x, given to
+  # the fitter as Z=, and given to measure() as z= for the same rows as
+  # the linear predictor.  The tau coefficients (stored after the
+  # betas) are excluded from the X beta linear predictor; measure()
+  # must use z and the fit's tau to account for them.
+  yde <- length(fit.orig$qyde) && fit.orig$qyde > 0
+  if(yde) {
+    Z <- fit.orig[['z']]
+    if(! length(Z))
+      stop('fit with Y-dependent effects (yde) must have used x=TRUE')
+    if(bw) stop('bw=TRUE is not implemented for fits with Y-dependent effects (yde)')
+    Z  <- as.matrix(Z)
+    qm <- fit.orig$qyde * ncol(fit.orig$ytransmat)
+  }
+  bx   <- function(b) if(yde) b[seq_len(length(b) - qm)] else b
+  meas <- function(ii, ...) if(yde) measure(..., z=Z[ii,, drop=FALSE])
+                            else measure(...)
+
 #  x.index <- if(non.slopes==0 || non.slopes.in.x) function(i,...) i
 #  else
 #    function(i, ns) {
@@ -175,19 +195,19 @@ predab.resample <-
       stop('Refitting the stepdown model on the whole sample failed')
     
   }
-  else orig.col.kept <- seq(along=fit.orig$coef)
+  else orig.col.kept <- seq(along=bx(fit.orig$coef))
 
-  b <- fit.orig$coef
+  b <- bx(fit.orig$coef)
   xcol <- x.index(orig.col.kept, non.slopes)
   xb <- Xb(x[, xcol, drop=FALSE], b, non.slopes, n,
            kint=kint)
 
   index.orig <- if(missing(subset))
-    measure(xb, y, strata=stra, fit=fit.orig, iter=0, evalfit=TRUE,
+    meas(seq_len(n), xb, y, strata=stra, fit=fit.orig, iter=0, evalfit=TRUE,
             fit.orig=fit.orig,
             kint=kint, ...)
   else 
-    measure(xb[subset], y[subset,,drop=FALSE], strata=stra[subset],
+    meas(subset, xb[subset], y[subset,,drop=FALSE], strata=stra[subset],
             fit=fit.orig,
             iter=0, evalfit=FALSE, fit.orig=fit.orig, kint=kint, ...)
   keepinfo <- attr(index.orig, 'keepinfo')
@@ -304,8 +324,14 @@ predab.resample <-
       cat('\nSubscripts of test sample:\n')
       print(test)
     }
-    f <- tryCatch(fit(x[xtrain, , drop=FALSE], y[train, , drop=FALSE],
-                      strata=stra[train], iter=i, tol=tol, ...), error=efit)
+    f <- tryCatch(if(yde)
+                    fit(x[xtrain, , drop=FALSE], y[train, , drop=FALSE],
+                        strata=stra[train], iter=i, tol=tol,
+                        Z=Z[xtrain, , drop=FALSE], ...)
+                  else
+                    fit(x[xtrain, , drop=FALSE], y[train, , drop=FALSE],
+                        strata=stra[train], iter=i, tol=tol, ...),
+                  error=efit)
     if(! length(f$fail)) f$fail <- FALSE
     f$assign <- NULL  #Some programs put a NULL assign (e.g. ols.val fit)
     ni <- num.intercepts(f)
@@ -333,7 +359,7 @@ predab.resample <-
       f$assign <- assign
       attr(f, "class") <- clf
       if(! bw) {
-        coef <- f$coef
+        coef <- bx(f$coef)
         col.kept <- seq(along=coef)
       }
       else {
@@ -367,10 +393,10 @@ predab.resample <-
       
       if(missing(subset)) {
         train.statj <-
-          measure(xb[xtrain], y[train,,drop=FALSE], strata=stra[xtrain], 
+          meas(xtrain, xb[xtrain], y[train,,drop=FALSE], strata=stra[xtrain], 
                   fit=f, iter=i, fit.orig=fit.orig, evalfit=TRUE,
                   kint=kint, ...)
-        test.statj <- measure(xb[test], y[test,,drop=FALSE],
+        test.statj <- meas(test, xb[test], y[test,,drop=FALSE],
                               strata=stra[test],
                               fit=f, iter=i, fit.orig=fit.orig,
                               evalfit=FALSE,
@@ -382,7 +408,7 @@ predab.resample <-
         if(any(ii < 0)) ii <- (1 : n)[ii]
         
         ii <- ii[subset[ii]]
-        train.statj <- measure(xb[ii], y[ii,,drop=FALSE],
+        train.statj <- meas(ii, xb[ii], y[ii,,drop=FALSE],
                                strata=stra[ii],
                                fit=f, iter=i, fit.orig=fit.orig,
                                evalfit=FALSE,
@@ -392,7 +418,7 @@ predab.resample <-
         if(any(ii < 0)) ii <- (1 : n)[ii]
         
         ii <- ii[subset[ii]]
-        test.statj <- measure(xb[ii], y[ii,,drop=FALSE], fit=f,
+        test.statj <- meas(ii, xb[ii], y[ii,,drop=FALSE], fit=f,
                               iter=i, strata=stra[ii],
                               fit.orig=fit.orig, evalfit=FALSE,
                               kint=kint, ...)

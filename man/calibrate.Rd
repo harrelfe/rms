@@ -112,7 +112,15 @@ a fit from \code{ols}, \code{lrm}, \code{cph} or \code{psm}
 the time point for which to validate predictions for survival
   models. For \code{cph} fits, you must have specified \code{surv=TRUE,
   time.inc=u}, where \code{u} is the constant specifying the time to
-  predict.
+  predict.  For \code{orm} fits, calibration is for the survival
+  probability S(\code{u}) = P(Y > \code{u} | X), with \code{u} any value
+  within the range of uncensored Y.  When \code{u} is not an uncensored Y
+  value, S(\code{u}) = S(t-) where t- is the largest uncensored value
+  below \code{u}.  For \code{orm} fits with Y-dependent effects
+  (\code{yde}), the probability is P(Y > \code{u} | X, Z) with Z taken
+  from the fit object (fit with \code{x=TRUE, y=TRUE}), and g(y) is
+  evaluated at the cutoff for the intercept used, as in
+  \code{survest}.  \code{bw=TRUE} is not implemented for such fits.
 }
 \item{m}{
 group predicted \code{u}-time units survival into intervals containing
