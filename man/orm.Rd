@@ -68,7 +68,7 @@ orm(formula, yde=NULL, ytrans=NULL, data=environment(formula),
     linear.predictors=TRUE, se.fit=FALSE,
     penalty=0, penalty.matrix,
     var.penalty=c('simple','sandwich'), scale=FALSE,
-    maxit=30, weights, normwt=FALSE, \dots)
+    maxit=30, weights, normwt=FALSE, checkorder=0, \dots)
 
 \method{print}{orm}(x, digits=4, r2=c(0,2,4), coefs=TRUE, pg=FALSE,
     intercepts=x$non.slopes < 10, title, \dots)
@@ -196,6 +196,22 @@ intercept is used.
  set to \code{TRUE} to scale \code{weights} so they sum to the length of
  \code{y}; useful for sample surveys as opposed to the default of
  frequency weighting
+ }
+\item{checkorder}{
+ for a fit with Y-dependent effects (\code{yde}), the estimated
+ P(Y >= y | X, Z) is not guaranteed to decrease in y.  Set
+ \code{checkorder=1} to print a report of the combinations of unique rows
+ of the \code{yde} design matrix Z and adjacent pairs of Y cutoffs for
+ which the estimated probability increases from one cutoff to the next
+ (i.e., negative estimated cell probabilities).  Only Z, the intercepts,
+ tau, and g(y) at the observed Y cutoffs are involved, as X beta (and any
+ random effect) cancels.  Set \code{checkorder=2} to also issue a warning
+ and set \code{fail=TRUE} in the returned fit when any such combination
+ is found.  Such ordering violations usually indicate overfitting of the
+ Y-dependent effects when Y has many distinct values, and binning Y (e.g.,
+ with \code{\link[Hmisc]{cutGn}}) or a simpler \code{ytrans} is
+ recommended.  Ignored, with a one-time warning, when \code{yde} is not
+ given, as such fits always have decreasing cumulative probabilities.
  }
 \item{\dots}{arguments that are passed to \code{orm.fit}, or from
     \code{print}, to \code{\link{prModFit}}.  Ignored for

@@ -6,7 +6,8 @@ orm <- function(formula, yde=NULL, ytrans=NULL, data=environment(formula),
 				linear.predictors=TRUE, se.fit=FALSE,
 				penalty=0, penalty.matrix,
         var.penalty=c('simple','sandwich'),
-				scale=FALSE, maxit=30, weights, normwt=FALSE, ...)
+				scale=FALSE, maxit=30, weights, normwt=FALSE,
+        checkorder=0, ...)
 {
   call        <- match.call()
   var.penalty <- match.arg(var.penalty)
@@ -273,8 +274,90 @@ orm <- function(formula, yde=NULL, ytrans=NULL, data=environment(formula),
                  scale.pred=if(f$family=='logistic') c("log odds", "Odds Ratio") else
                    if(f$family=='loglog') c("log hazard", "Hazard Ratio"),
                  terms=Terms, assign=ass, na.action=nact) )
+  # Claude Opus 5.5 2026-12-18          9 lines
+  if(checkorder > 0) {
+    if(! length(qyde) || qyde == 0)
+      warn_once('checkorder is ignored when yde is absent; fits are guaranteed to have decreasing cumulative probabilities')
+    else if(! ormCheckOrder(f, Z, nx=if(xpres) ncol(X) else 0L) &&
+            checkorder >= 2) {
+      f$fail <- TRUE
+      warning('Estimated P(Y>=y | X,Z) is not always decreasing in y')
+    }
+  }
   class(f) <- c("orm","rms")
   f
+}
+
+# Claude Opus 5.5 2026-12-18          entire function
+# For an orm fit with Y-dependent effects, checks that the estimated
+# P(Y >= y | X, Z) decreases in y for every unique row of Z.  With
+# eta_j = alpha_j + X beta + Z tau g(y_j) (y_j = ylevels[j + 1]) and F
+# increasing, this holds when eta_{j+1} - eta_j =
+# (alpha_{j+1} - alpha_j) + z tau (g(y_{j+1}) - g(y_j)) <= 0 for all
+# adjacent cutoffs.  X beta (and any random effect) cancels, and since
+# the fitted distribution is constant between cutoffs only adjacent
+# pairs of observed cutoffs matter.  Prints a report and returns
+# TRUE if no violations were found.
+ormCheckOrder <- function(f, Z, nx, tol=1e-8) {
+  k     <- f$non.slopes
+  G     <- f$ytransmat
+  m     <- ncol(G)
+  q     <- ncol(Z)
+  cof   <- f$coefficients
+  alpha <- cof[1 : k]
+  Tau   <- matrix(cof[k + nx + seq_len(q * m)], nrow=q, ncol=m)
+  yl    <- f$yunique
+  cat('\nCheck of decreasing P(Y>=y | X,Z) in y\n\n')
+  if(k < 2) {
+    cat('Only one intercept; no adjacent cutoffs to check\n\n')
+    return(invisible(TRUE))
+  }
+  dal   <- diff(alpha)                             # k-1, normally < 0
+  C     <- Tau %*% t(diff(G[2 : (k + 1), , drop=FALSE]))  # q x (k-1)
+  Zu    <- unique(unname(Z))
+  nz    <- nrow(Zu)
+  npair <- k - 1L
+  # Process cutoff pairs in blocks to bound memory when nz and k are large
+  nzbad  <- integer(npair)    # no. of unique Z rows out of order, per pair
+  maxinc <- rep(-Inf, npair)  # largest eta_{j+1} - eta_j, per pair
+  zbad   <- logical(nz)       # unique Z rows out of order at any pair
+  bs     <- max(1L, floor(5e6 / nz))
+  for(st in seq(1L, npair, by=bs)) {
+    j  <- st : min(npair, st + bs - 1L)
+    S  <- Zu %*% C[, j, drop=FALSE]
+    S  <- S + rep(dal[j], each=nz)
+    B  <- S > tol
+    nzbad[j]  <- colSums(B)
+    maxinc[j] <- apply(S, 2, max)
+    zbad      <- zbad | rowSums(B) > 0
+  }
+  nbad <- sum(nzbad)
+  cat('Unique rows of Z:', nz, '  Adjacent pairs of Y cutoffs:', npair,
+      '  Unique (Z, y) combinations:', nz * npair, '\n')
+  if(nbad == 0) {
+    cat('Estimated P(Y>=y | X,Z) is decreasing in y for all observed Z\n\n')
+    return(invisible(TRUE))
+  }
+  fm <- function(x) format(x, digits=4)
+  cat('Out-of-order (Z, y) combinations:', nbad,
+      paste0('(', fm(100 * nbad / (nz * npair)), '%)'), '\n')
+  cat('Y cutoff pairs with any out-of-order Z:', sum(nzbad > 0), 'of', npair, '\n')
+  cat('Unique Z rows out of order at any y:', sum(zbad), 'of', nz, '\n')
+  cat('Largest increase in the linear predictor from one cutoff to the next:',
+      fm(max(maxinc)), '\n\n')
+  w  <- which(nzbad > 0)
+  w  <- w[order(-maxinc[w])]
+  nw <- min(10L, length(w))
+  d  <- data.frame(y.lower      = yl[w[1 : nw] + 1L],
+                   y.upper      = yl[w[1 : nw] + 2L],
+                   n.Z.out      = nzbad[w[1 : nw]],
+                   max.increase = signif(maxinc[w[1 : nw]], 4),
+                   alpha.diff   = signif(dal[w[1 : nw]], 4))
+  cat(if(length(w) > nw) paste('Worst', nw, 'of', length(w)) else 'All',
+      'out-of-order cutoff pairs (P(Y>=y.upper) > P(Y>=y.lower) for n.Z.out unique Z rows):\n\n')
+  print(d, row.names=FALSE)
+  cat('\nConsider binning Y (e.g., Hmisc::cutGn) or a simpler ytrans\n\n')
+  invisible(FALSE)
 }
 
 print.orm <- function(x, digits=4, r2=c(0,2,4), coefs=TRUE, pg=FALSE,
