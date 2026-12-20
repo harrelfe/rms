@@ -118,7 +118,8 @@ Predict <-
       # to produce a nonsensical result (the point estimate landing
       # outside its own "confidence interval").
       if(isblrm || (isborm && ! isbormyde)) predict(fit, settings, type='lp',
-                       fun=if(isMean) Mean(fit) else fun, funint=funint,
+                       fun=if(isMean) {if(length(tmax)) Mean(fit, tmax=tmax) else Mean(fit)}
+                           else fun, funint=funint,
                        kint=kint, ycut=ycut,
                        posterior.summary=posterior.summary, cint=conf.int)
       else if(isormyde) predict(fit, settings, type='lp', kint=kint, ycut=ycut,
@@ -325,8 +326,9 @@ Predict <-
          "specify usebootcoef=FALSE to get delta-method confidence intervals")
   if(isMeanOrd && ! bootdone && conf.int > 0 && conf.type != 'mean')
     stop("fun='mean' only supports conf.type='mean' (delta-method confidence intervals)")
-  if(length(tmax) && ! isMeanOrd)
-    stop("tmax is only implemented for fun='mean' with an ordinary (non-yde, non-Bayesian) lrm or orm fit")
+  # Claude Opus 5.5 2026-12-20          2 lines
+  if(length(tmax) && ! (isMeanOrd || (isMean && (isormyde || isblrm || isborm))))
+    stop("tmax is only implemented for fun='mean' with an lrm, orm, blrm, or borm fit")
   if(isMean && isormyde && bootdone && conf.int > 0)
     stop("fun='mean' is not yet implemented together with bootcov(coef.reps=TRUE) for an orm object using yde/ytrans")
   # Claude Sonnet 5 2026-11-22
@@ -390,7 +392,7 @@ Predict <-
         # below picks these up unchanged; they otherwise still held
         # ormPredictYde()'s own type='lp' (log-odds-scale) CI from
         # Pred(), which would be the wrong scale for fun='mean'.
-        r <- predict(fit, settings, type='mean', se.fit = conf.int > 0)
+        r <- predict(fit, settings, type='mean', se.fit = conf.int > 0, tmax=tmax)
         if(conf.int > 0) {
           xb <- r$mean
           zcrit <- qnorm((1 + conf.int) / 2)
@@ -405,7 +407,10 @@ Predict <-
         # cint>0, rather than a delta-method se.fit Predict() would
         # then need to turn into bounds itself -- so lower/upper are
         # used as returned, no qnorm step needed here.
-        r <- predict(fit, settings, type='mean',
+        # Claude Opus 5.5 2026-12-20          3 lines
+        r <- if(length(tmax)) predict(fit, settings, type='mean', tmax=tmax,
+                     posterior.summary=posterior.summary, cint=conf.int)
+             else predict(fit, settings, type='mean',
                      posterior.summary=posterior.summary, cint=conf.int)
         if(conf.int > 0) {
           xb <- r$mean

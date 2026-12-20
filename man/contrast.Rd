@@ -83,7 +83,7 @@ contrast(fit, \dots)
          boot.type=c("percentile","bca","basic"),
          posterior.summary=c('mean', 'median', 'mode'),
          weights="equal", conf.int=0.95, tol=1e-7, expand=TRUE,
-         se_factor=4, plot_profile=FALSE, quantile=0.5, \dots)
+         se_factor=4, plot_profile=FALSE, quantile=0.5, tmax=NULL, \dots)
 \method{print}{contrast.rms}(x, X=FALSE,
        fun=function(u)u, jointonly=FALSE, prob=0.95, \dots)
 }
@@ -147,7 +147,10 @@ this; \code{a2}/\code{b2} (double-difference contrasts) and
 is evaluated across every cutpoint, not one). \code{fun="mean"} also
 works for an \code{orm} fit using \code{yde}/\code{ytrans} (a
 Y-dependent predictor effect); \code{fun="quantile"} does not yet
-support such a fit. Bootstrap coefficients (\code{usebootcoef=TRUE}
+support such a fit.  For an \code{rmsb::borm} fit (with or without
+\code{yde}) or an \code{rmsb::blrm} fit, \code{fun="mean"} gives
+posterior draws of the mean of \eqn{Y} at \code{a} and \code{b}, as
+with \code{fun=Mean(fit)}. Bootstrap coefficients (\code{usebootcoef=TRUE}
 fits) are not yet supported with \code{fun="mean"}/\code{"quantile"}
 and give an informative error.}
 \item{type}{
@@ -196,6 +199,12 @@ interval probability for Bayesian analyses)
 \item{se_factor}{multiplier for a contrast's standard error used for root finding of the profile likelihood confidence limits when \code{conf.type='profile'}. The search is over the maximum likelihood estimate plus or minus \code{se_factor} times the standard error.  This approach will fail when the Hauck-Donner effect is in play, because the standard error blows up when regression coefficients are estimating infinity.}
 \item{plot_profile}{when \code{conf.type='profile'} specify \code{plot_profile} to plot the change in deviance from the full model as a function of the contrast estimate, separately by each row of the contrast matrix.  The contrast estimate varies from the maximum likelihood estimate plus or minus \code{se_factor} times the standard error, with a regular grid of 50 points.}
 \item{quantile}{only used when \code{fun="quantile"} for a non-Bayesian \code{orm} fit, to specify which quantile of \eqn{Y} (e.g. \code{0.5} for the median, the default) to contrast between settings.}
+\item{tmax}{only used when \code{fun="mean"}, for an \code{orm} or
+\code{lrm} fit (with or without \code{yde}) or an \code{rmsb::borm}
+or \code{rmsb::blrm} fit: values of \eqn{Y} above \code{tmax} are set
+to \code{tmax} in computing the means, so that the contrast is in
+restricted means, e.g., restricted mean survival time for censored
+\eqn{Y}.}
 \item{\dots}{passed to \code{print} for main output.  A useful thing to
 	pass is \code{digits=4}.  Used also to pass convergence criteria arguments to fitting functions when \code{conf.type} is \code{"profile"}.}
 \item{x}{result of \code{contrast}}

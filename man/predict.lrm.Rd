@@ -126,7 +126,9 @@ for \code{type="mean"}, values of \eqn{Y} above \code{tmax} are set to
 \code{tmax} in computing the mean (and its standard error), giving for
 example restricted mean survival time for censored data.  When omitted
 and the data are censored, a warning is issued if the mean is likely only
-a lower limit.  Not yet implemented for \code{yde} fits.
+a lower limit.  Also implemented for \code{orm} fits with Y-dependent
+effects (\code{yde}), with a delta-method standard error that includes
+the \code{tau} parameters.
 }
 \item{codes}{
 if \code{TRUE}, \code{type="mean"}, \code{Mean.lrm}, and \code{Mean.orm}

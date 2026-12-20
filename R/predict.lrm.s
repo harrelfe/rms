@@ -105,9 +105,9 @@ predict.orm <- function(object, ...,
   # this was happening for type='fitted'/'mean' before this fix).
   # ormPredictYde() itself decides what's implemented vs. stops.
   if(length(object$qyde) && object$qyde > 0) {
-    if(length(tmax))
-      stop('tmax is not yet implemented for an orm() fit using yde/ytrans')
-    return(ormPredictYde(object, ..., type=type, se.fit=se.fit, codes=codes))
+    # Claude Opus 5.5 2026-12-20          1 line
+    if(length(tmax) && type != 'mean') stop('tmax applies only to type="mean"')
+    return(ormPredictYde(object, ..., type=type, se.fit=se.fit, codes=codes, tmax=tmax))
   }
   predict.lrm(object, ..., type=type, se.fit=se.fit, codes=codes, tmax=tmax)
 }
@@ -142,7 +142,8 @@ predict.orm <- function(object, ...,
 ormPredictYde <- function(object, ..., type, kint=NULL, ycut=NULL, se.fit=FALSE,
                            Zmatrix=TRUE, zcppo=TRUE, fun=NULL, funint=TRUE,
                            codes=FALSE, posterior.summary=NULL, cint=NULL,
-                           q=NULL, method=c('interpolated', 'discrete')) {
+                           q=NULL, method=c('interpolated', 'discrete'),
+                           tmax=NULL) {
   method <- match.arg(method)
   # Claude Sonnet 5 2026-11-20          4 lines
   # 'fitted'/'fitted.ind'/'mean' are handled by a separate helper,
@@ -225,7 +226,7 @@ ormPredictYde <- function(object, ..., type, kint=NULL, ycut=NULL, se.fit=FALSE,
   if(type %in% c('fitted', 'fitted.ind', 'mean', 'quantile'))
     return(ormYdeFittedMean(object, X=X, Z=Z, type=type, codes=codes,
                              se.fit = se.fit && type == 'mean',
-                             q=q, method=method, cint=cint))
+                             q=q, method=method, cint=cint, tmax=tmax))
 
   ylevels   <- object$yunique
   ytransmat <- object$ytransmat
@@ -403,7 +404,8 @@ ormPredictYde <- function(object, ..., type, kint=NULL, ycut=NULL, se.fit=FALSE,
 ##' @author Frank Harrell
 ##' @noRd
 ormYdeFittedMean <- function(object, X, Z, type, codes=FALSE, se.fit=FALSE,
-                              q=NULL, method='interpolated', cint=NULL) {
+                              q=NULL, method='interpolated', cint=NULL,
+                              tmax=NULL) {
   ylevels   <- object$yunique
   ytransmat <- object$ytransmat
   qyde      <- object$qyde
@@ -536,6 +538,12 @@ ormYdeFittedMean <- function(object, X, Z, type, codes=FALSE, se.fit=FALSE,
     if(any(is.na(values)))
       stop('values of response levels must be numeric for type="mean" and codes=FALSE')
   }
+  # Claude Opus 5.5 2026-12-20          5 lines
+  # Restricted mean (e.g., restricted mean survival time): values above
+  # tmax are set to tmax, as for fits without yde (ordMeanValues()), so
+  # the mean is values[1] + sum over cutoffs y_j <= tmax of
+  # (min(y_j, tmax) - previous value) * P(Y >= y_j | X, Z)
+  if(length(tmax)) values <- ordMeanValues(values, tmax, NULL, NULL)
   dvalues <- diff(values)
 
   if(! se.fit) {
@@ -624,8 +632,6 @@ ormYdeFittedMean <- function(object, X, Z, type, codes=FALSE, se.fit=FALSE,
 ##' @noRd
 ormYdeMean <- function(object, codes=FALSE) {
   function(lp=numeric(0), X=numeric(0), newdata=NULL, tmax=NULL, conf.int=0, ...) {
-    if(length(tmax))
-      stop('tmax is not yet implemented for an orm() fit using yde/ytrans')
     if(! length(newdata))
       stop('Mean() for an orm() fit using yde/ytrans must be called with ',
            'newdata (the original covariate data frame) -- a bare linear ',
@@ -634,7 +640,7 @@ ormYdeMean <- function(object, codes=FALSE) {
            'function as m(newdata=...), or use predict(object, newdata, ',
            'type="mean", se.fit=TRUE) directly.')
     se.fit <- conf.int > 0
-    r <- predict(object, newdata, type='mean', codes=codes, se.fit=se.fit)
+    r <- predict(object, newdata, type='mean', codes=codes, se.fit=se.fit, tmax=tmax)
     if(! se.fit) return(r)
     m  <- r$mean
     w  <- qnorm((1 + conf.int) / 2) * r$se.fit

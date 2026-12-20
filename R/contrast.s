@@ -13,9 +13,13 @@ contrast.rms <-
            # -- mirrors Predict()'s own quantile= argument, added for
            # the same reason: fun='quantile' (a bare string) cannot
            # also carry which quantile is wanted.
-           quantile=0.5, ...)
+           quantile=0.5, tmax=NULL, ...)
 {
   type              <- match.arg(type)
+  # Claude Opus 5.5 2026-12-20          3 lines
+  isMeanStr <- length(fun) && ! is.function(fun) && identical(fun, 'mean')
+  if(length(tmax) && ! isMeanStr)
+    stop("tmax is only used with fun='mean'")
   conf.type         <- match.arg(conf.type)
   boot.type         <- match.arg(boot.type)
   posterior.summary <- match.arg(posterior.summary)
@@ -222,8 +226,21 @@ contrast.rms <-
     if(missing(b))    stop('b must be specified when fun= is given')
     if(!missing(ycut)) stop('ycut not used with fun=')
 
-    pa <- predict(fit, da, fun=fun, funint=funint, posterior.summary='all')
-    pb <- predict(fit, db, fun=fun, funint=funint, posterior.summary='all')
+    # Claude Opus 5.5 2026-12-20          entire block
+    # fun='mean' (the string): posterior draws of the (possibly
+    # tmax-restricted) mean via predict(type='mean'), which handles
+    # borm fits with or without yde as well as blrm fits.  tmax is
+    # passed only when given so older rmsb versions are unaffected.
+    if(isMeanStr) {
+      pmean <- function(d)
+        if(length(tmax)) predict(fit, d, type='mean', tmax=tmax, posterior.summary='all', cint=0)
+        else             predict(fit, d, type='mean', posterior.summary='all', cint=0)
+      pa <- as.matrix(pmean(da))
+      pb <- as.matrix(pmean(db))
+    } else {
+      pa <- predict(fit, da, fun=fun, funint=funint, posterior.summary='all')
+      pb <- predict(fit, db, fun=fun, funint=funint, posterior.summary='all')
+    }
 
     if(length(cnames)) colnames(pa) <- colnames(pb) <- cnames
     # If fun has an intercepts argument, the intecept vector must be
@@ -325,17 +342,19 @@ contrast.rms <-
       Za <- predictrms(fit, da, type='x', second=TRUE)
       Xb <- predictrms(fit, db, type='x')
       Zb <- predictrms(fit, db, type='x', second=TRUE)
-      esta <- predict(fit, da, type='mean'); estb <- predict(fit, db, type='mean')
-      ga   <- ormYdeMeanGradMat(fit, Xa, Za)
-      gb   <- ormYdeMeanGradMat(fit, Xb, Zb)
+      esta <- predict(fit, da, type='mean', tmax=tmax)
+      estb <- predict(fit, db, type='mean', tmax=tmax)
+      ga   <- ormYdeMeanGradMat(fit, Xa, Za, tmax)
+      gb   <- ormYdeMeanGradMat(fit, Xb, Zb, tmax)
       if(! missing(a2)) {
         Xa2 <- predictrms(fit, da2, type='x')
         Za2 <- predictrms(fit, da2, type='x', second=TRUE)
         Xb2 <- predictrms(fit, db2, type='x')
         Zb2 <- predictrms(fit, db2, type='x', second=TRUE)
-        esta2 <- predict(fit, da2, type='mean'); estb2 <- predict(fit, db2, type='mean')
-        ga2   <- ormYdeMeanGradMat(fit, Xa2, Za2)
-        gb2   <- ormYdeMeanGradMat(fit, Xb2, Zb2)
+        esta2 <- predict(fit, da2, type='mean', tmax=tmax)
+        estb2 <- predict(fit, db2, type='mean', tmax=tmax)
+        ga2   <- ormYdeMeanGradMat(fit, Xa2, Za2, tmax)
+        gb2   <- ormYdeMeanGradMat(fit, Xb2, Zb2, tmax)
       }
     } else if(fun == 'mean') {
       lp.a <- predict(fit, da, type='lp')
@@ -345,13 +364,13 @@ contrast.rms <-
         lp.b2 <- predict(fit, db2, type='lp')
       }
       mf   <- Mean(fit)
-      esta <- mf(lp=lp.a); estb <- mf(lp=lp.b)
-      ga   <- ormMeanGradMat(fit, xa, lp.a - fit$coef[ir])
-      gb   <- ormMeanGradMat(fit, xb, lp.b - fit$coef[ir])
+      esta <- mf(lp=lp.a, tmax=tmax); estb <- mf(lp=lp.b, tmax=tmax)
+      ga   <- ormMeanGradMat(fit, xa, lp.a - fit$coef[ir], tmax)
+      gb   <- ormMeanGradMat(fit, xb, lp.b - fit$coef[ir], tmax)
       if(! missing(a2)) {
-        esta2 <- mf(lp=lp.a2); estb2 <- mf(lp=lp.b2)
-        ga2   <- ormMeanGradMat(fit, xa2, lp.a2 - fit$coef[ir])
-        gb2   <- ormMeanGradMat(fit, xb2, lp.b2 - fit$coef[ir])
+        esta2 <- mf(lp=lp.a2, tmax=tmax); estb2 <- mf(lp=lp.b2, tmax=tmax)
+        ga2   <- ormMeanGradMat(fit, xa2, lp.a2 - fit$coef[ir], tmax)
+        gb2   <- ormMeanGradMat(fit, xb2, lp.b2 - fit$coef[ir], tmax)
       }
     } else {
       lp.a <- predict(fit, da, type='lp')
@@ -554,7 +573,7 @@ contrast.rms <-
 ##' @return an `nrow(X) x (ns+p)` matrix
 ##' @author Frank Harrell
 ##' @noRd
-ormMeanGradMat <- function(fit, X, lp0) {
+ormMeanGradMat <- function(fit, X, lp0, tmax=NULL) {
   ns <- fit$non.slopes
   intercepts <- fit$coef[1 : ns]
   famf  <- fit$famfunctions
@@ -563,6 +582,7 @@ ormMeanGradMat <- function(fit, X, lp0) {
   values <- fit$yunique
   if(! length(values)) values <- as.numeric(names(fit$freq))
   values <- as.numeric(values)
+  values <- ordMeanValues(values, tmax, NULL, NULL)   # Claude Opus 5.5 2026-12-20
   # Claude Opus 5.5 2026-12-04          1 line
   # Same formula, now shared with Mean.lrm()/predict.lrm() (predict.lrm.s)
   ordMeanGrad(intercepts, lp0, X, values, deriv)
@@ -594,7 +614,7 @@ ormMeanGradMat <- function(fit, X, lp0) {
 ##'   match `fit$coefficients`
 ##' @author Frank Harrell
 ##' @noRd
-ormYdeMeanGradMat <- function(fit, X, Z) {
+ormYdeMeanGradMat <- function(fit, X, Z, tmax=NULL) {
   ylevels   <- fit$yunique
   ytransmat <- fit$ytransmat
   qyde      <- fit$qyde
@@ -614,6 +634,7 @@ ormYdeMeanGradMat <- function(fit, X, Z) {
   cumprob <- eval(famf[1])
   deriv   <- eval(famf[5])
   values  <- as.numeric(ylevels)
+  values  <- ordMeanValues(values, tmax, NULL, NULL)   # Claude Opus 5.5 2026-12-20
   dvalues <- diff(values)
   ZTau    <- W %*% t(ytransmat[-1, , drop = FALSE])               # n x k
   lp_full <- sweep(ZTau, 2, alpha, '+') + Xbeta

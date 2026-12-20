@@ -219,8 +219,10 @@ the transformed parameters such as means.  For an \code{orm()} fit using
 	\item{quantile}{the quantile to compute when \code{fun='quantile'} is
 		given for a \code{yde}-fitted \code{orm()} object (see \code{fun}
 		above); defaults to 0.5, the median. Ignored otherwise.}
-	\item{tmax}{for \code{fun='mean'} with an ordinary (non-\code{yde})
-		\code{lrm} or \code{orm} fit, values of \eqn{Y} above
+	\item{tmax}{for \code{fun='mean'} with an \code{lrm}, \code{orm},
+		\code{rmsb::blrm}, or \code{rmsb::borm} fit, including
+		\code{orm} and \code{borm} fits with
+		Y-dependent effects (\code{yde}), values of \eqn{Y} above
 		\code{tmax} are set to \code{tmax} in computing the mean, giving
 		for example restricted mean survival time for censored data.
 		Passed to \code{predict(..., type='mean', tmax=)}.}
