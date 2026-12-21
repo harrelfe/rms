@@ -75,7 +75,7 @@ rexVar <- function(object, data, ns=500, cint=0.95) {
   if(inherits(object, 'ols') && ! length(draws))
     return(structure(rex(object), class='rexVar'))
 
-  .lp.  <- if(inherits(object, 'blrm')) predict(object, cint=FALSE)
+  .lp.  <- if(inherits(object, c('blrm', 'borm'))) predict(object, cint=FALSE)
   else predict(object)
   form  <- formula(object)
   form  <- update(form, .lp. ~ .)   # replace dependent variable with .lp.
