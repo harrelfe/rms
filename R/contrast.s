@@ -118,6 +118,29 @@ contrast.rms <-
            predict(fit, d, type='x')
     }
 
+  # Claude Sonnet 5 2026-12-21          12 lines
+  # If every list of settings actually supplied (a, and whichever of b,
+  # a2, b2 are given) specifies only a single observation -- every
+  # variable in it has length 1 -- and ycut has more than one value,
+  # repeat each list's single observation to ycut's length. Without
+  # this, the caller had to pre-repeat values themselves (e.g.
+  # list(trt=rep('B', length(ycut)))) to get one row per cutpoint;
+  # with it, list(trt='B') suffices. This also lets the existing
+  # vary/cnames labeling logic below (which matches a list's own
+  # variable lengths against the expanded design matrix row count)
+  # correctly label each row by its predictor setting instead of only
+  # by ycut, since a/b/a2/b2 themselves now have ycut's length.
+  singleObs <- function(x) all(lengths(x) == 1)
+  if(length(ycut) > 1 && singleObs(a) &&
+     (missing(b)  || singleObs(b))  &&
+     (missing(a2) || singleObs(a2)) &&
+     (missing(b2) || singleObs(b2))) {
+    a <- lapply(a, rep, length.out=length(ycut))
+    if(! missing(b))  b  <- lapply(b,  rep, length.out=length(ycut))
+    if(! missing(a2)) a2 <- lapply(a2, rep, length.out=length(ycut))
+    if(! missing(b2)) b2 <- lapply(b2, rep, length.out=length(ycut))
+  }
+
   da <- do.call('gendata', list(fit, factors=a, expand=expand))
   xa <- pred(da)
   if(! missing(b)) {

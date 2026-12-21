@@ -119,7 +119,13 @@ design matrix generated from \code{a} is analyzed alone.
        response variable.  When there are multiple contrasts and only
        one value is given for \code{ycut}, that value will be propagated to
        all contrasts.  To show y-varying effects, let
-       \code{ycut} vary.}
+       \code{ycut} vary.  If \code{a} (and \code{b}, \code{a2}, \code{b2} when
+       given) each specify only a single observation -- every variable in
+       the list has length 1 -- and \code{ycut} has length greater than 1,
+       the single observation in each list is automatically repeated to
+       the length of \code{ycut}, so the same predictor setting is
+       contrasted at every requested cutoff without having to repeat the
+       values yourself.}
 \item{cnames}{
 vector of character strings naming the contrasts when
 \code{type!="average"}.  Usually \code{cnames} is not necessary as
