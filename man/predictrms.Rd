@@ -28,7 +28,7 @@ predictrms(fit, newdata=NULL,
            conf.type=c('mean', 'individual', 'simultaneous'),
            kint=NULL, na.action=na.keep, expand.na=TRUE,
            center.terms=type=="terms", ref.zero=FALSE,
-           posterior.summary=c('mean', 'median', 'mode'),
+           posterior.summary=c('mean', 'median', 'pMedian', 'mode'),
            second=FALSE, ...)
 \method{predict}{bj}(object, newdata,
         type=c("lp", "x", "data.frame", "terms", "cterms", "ccterms",
@@ -150,7 +150,12 @@ individual predicted values by specifying \code{conf.type="individual"}.
 \item{posterior.summary}{when making predictions from a Bayesian model,
         specifies whether you want the linear predictor to be computed
         from the posterior mean of parameters (default) or the posterior
-        mode or median median}
+        mode, median, or pseudomedian.  The pseudomedian
+        (\code{'pMedian'}) is the Hodges-Lehmann estimator -- the median
+        of all pairwise averages of the posterior draws, computed
+        efficiently by \code{Hmisc::pMedian} rather than by forming all
+        pairs -- which is highly robust to outlying posterior draws while
+        being almost as efficient as the mean.}
 \item{second}{set to \code{TRUE} to use the model's second formula.  This
         pertains to a model with Y-dependent predictor effects fitted using
         the \code{blrm} function, and, in the same way, to the \code{yde}/

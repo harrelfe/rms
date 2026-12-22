@@ -26,7 +26,7 @@ regression model.
 }
 \usage{
 \method{Function}{rms}(object, intercept=NULL,
- digits=max(8, .Options$digits), posterior.summary=c('mean', 'median', 'mode'), \dots)
+ digits=max(8, .Options$digits), posterior.summary=c('mean', 'median', 'pMedian', 'mode'), \dots)
 \method{Function}{cph}(object, intercept=-object$center, \dots)
 
 # Use result as fun(predictor1=value1, predictor2=value2, \dots)
@@ -47,7 +47,12 @@ automatically.
 \item{digits}{
 	number of significant digits to use for coefficients and knot locations}
 \item{posterior.summary}{if using a Bayesian model fit such as from
-	\code{blrm}, specifies whether to use posterior mode/mean/median parameter estimates in generating the function}
+	\code{blrm}, specifies whether to use posterior mode/mean/median/pseudomedian parameter estimates in generating the function.
+	The pseudomedian (\code{'pMedian'}) is the Hodges-Lehmann estimator --
+	the median of all pairwise averages of the posterior draws, computed
+	efficiently by \code{Hmisc::pMedian} rather than by forming all
+	pairs -- which is highly robust to outlying posterior draws while
+	being almost as efficient as the mean.}
 \item{file}{
 name of a file in which to write the SAS code.  Default is to write to
 standard output.

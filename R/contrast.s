@@ -5,7 +5,14 @@ contrast.rms <-
            type=c('individual','average','joint'),
            conf.type=c('individual','simultaneous','profile'), usebootcoef=TRUE,
            boot.type=c('percentile','bca','basic'),
-           posterior.summary=c('mean', 'median', 'mode'),
+           # Claude Sonnet 5 2026-12-22
+           # pMedian: Hodges-Lehmann pseudomedian (median of all pairwise
+           # averages of the posterior draws, computed efficiently by
+           # Hmisc::pMedian rather than by forming all pairs) -- highly
+           # robust to outlying posterior draws, almost as efficient as
+           # the mean. Only takes effect for a Bayesian (blrm/borm) fit,
+           # exactly as 'median'/'mode' already do.
+           posterior.summary=c('mean', 'median', 'pMedian', 'mode'),
            weights='equal', conf.int=0.95, tol=1e-7, expand=TRUE, se_factor=4,
            plot_profile=FALSE,
            # Claude Sonnet 5 2026-11-28
@@ -457,9 +464,10 @@ contrast.rms <-
     se     <- apply(cdraws, 2, sd)
 
     est    <- switch(posterior.summary,
-                     mode   = apply(cdraws, 2, pmode),
-                     mean   = colMeans(cdraws),
-                     median = apply(cdraws, 2, median))
+                     mode    = apply(cdraws, 2, pmode),
+                     mean    = colMeans(cdraws),
+                     median  = apply(cdraws, 2, median),
+                     pMedian = apply(cdraws, 2, Hmisc::pMedian))
     P <- Z <- NULL
   }
   else {

@@ -57,7 +57,7 @@ Predict(object, ..., fun=NULL, funint=TRUE,
         np = 200, conf.int = 0.95,
         conf.type = c("mean", "individual","simultaneous"),
         usebootcoef=TRUE, boot.type=c("percentile", "bca", "basic"),
-        posterior.summary=c('mean', 'median', 'mode'),
+        posterior.summary=c('mean', 'median', 'pMedian', 'mode'),
         adj.zero = FALSE, ref.zero = FALSE,
         kint=NULL, ycut=NULL, time = NULL, loglog = FALSE, digits=4, name,
         factors=NULL, offset=NULL, quantile=0.5, tmax=NULL)
@@ -151,8 +151,13 @@ the transformed parameters such as means.  For an \code{orm()} fit using
 	limits or \code{'basic'} to use the basic bootstrap.  The default is
 	to compute percentile intervals}
   \item{posterior.summary}{defaults to using the posterior mean of the
-		regression coefficients.  Specify \code{'mode'} or \code{'median'}
-		to instead use the other summaries.}
+		regression coefficients.  Specify \code{'mode'}, \code{'median'},
+		or \code{'pMedian'} to instead use the other summaries.  The
+		pseudomedian (\code{'pMedian'}) is the Hodges-Lehmann estimator --
+		the median of all pairwise averages of the posterior draws, computed
+		efficiently by \code{Hmisc::pMedian} rather than by forming all
+		pairs -- which is highly robust to outlying posterior draws while
+		being almost as efficient as the mean.}
   \item{adj.zero}{
 	Set to \code{TRUE} to adjust all non-plotted variables to 0 (or
 	reference cell for categorical variables) and to omit intercept(s)

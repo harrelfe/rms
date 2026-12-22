@@ -63,7 +63,7 @@ intervals for coefficients or for any contrast.
 conf.int=.95, abbrev=FALSE, vnames=c("names","labels"),
 conf.type=c('individual','simultaneous'),
 usebootcoef=TRUE, boot.type=c("percentile","bca","basic"),
-posterior.summary=c('mean', 'median', 'mode'), verbose=FALSE)
+posterior.summary=c('mean', 'median', 'pMedian', 'mode'), verbose=FALSE)
 
 \method{print}{summary.rms}(x, \dots, table.env=FALSE)
 
@@ -148,8 +148,14 @@ factor levels for categorical variables in the model.}
 \item{boot.type}{set to \code{'bca'} to compute BCa confidence
 	limits or to \code{'basic'} to use the basic bootstrap.  The default
 	is to compute percentile intervals.}
-\item{posterior.summary}{set to \code{'mode'} or \code{'median'} to use the posterior
-	mean/median instead of the mean for point estimates of contrasts}
+\item{posterior.summary}{set to \code{'mode'}, \code{'median'}, or
+	\code{'pMedian'} to use the posterior mode/median/pseudomedian instead
+	of the mean for point estimates of contrasts.  The pseudomedian
+	(\code{'pMedian'}) is the Hodges-Lehmann estimator -- the median of
+	all pairwise averages of the posterior draws, computed efficiently by
+	\code{Hmisc::pMedian} rather than by forming all pairs -- which is
+	highly robust to outlying posterior draws while being almost as
+	efficient as the mean.}
 \item{verbose}{set to \code{TRUE} when \code{conf.type='simultaneous'}
   to get output describing scope of simultaneous adjustments}
 \item{x}{result of \code{summary}}

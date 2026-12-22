@@ -5,7 +5,7 @@ anova.rms <- function(object, ..., main.effect=FALSE, tol=.Machine$double.eps,
                       test=c('F', 'Chisq', 'LR'),
                       india=TRUE, indnl=TRUE, ss=TRUE,
                       vnames=c('names', 'labels'),
-                      posterior.summary=c('mean', 'median', 'mode'),
+                      posterior.summary=c('mean', 'median', 'pMedian', 'mode'),
                       ns=500, cint=0.95, fitargs=NULL) {
 
   misstest   <- missing(test)

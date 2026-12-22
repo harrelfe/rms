@@ -887,19 +887,41 @@ prModFit <- function(x, title, w, digits=4, coefs=TRUE, footer=NULL,
             dig <- if(colnames(B)[i] == 'Symmetry') 2 else digits
             U[, i] <- pad(formatNP(B[, i], dig, lang=lang))
           }
+          # Claude Sonnet 5 2026-12-22          14 lines
+          # obj$nobeta (set only by print.borm, not print.blrm): omits the
+          # "Beta" suffix from the Mean/Median/Mode/pMedian column headings
+          # and from P(...), and maps the pMedian stat column (named
+          # 'Pmedian' by Hmisc::upFirst()) to the literal heading 'pMedian'
+          # -- previously unmapped, giving an NA column heading.
+          nobeta <- isTRUE(obj$nobeta)
           ## P(...) with P in math font, matching the rest of the table
-          pn <- switch(lang, plain='P(Beta>0)',
+          pn <- if(nobeta) switch(lang, plain='P(>0)',
+                       html = paste0('<i>P</i>(', transl('>'), '0)'),
+                       latex = '$P(>0)$',
+                       typst = '$P(>0)$')
+               else switch(lang, plain='P(Beta>0)',
                        html = paste0('<i>P</i>(', betan, transl('>'), '0)'),
                        latex = '$P(\\beta>0)$',
                        typst = '$P(beta>0)$')
-          coltrans <- c(Mean     = paste('Mean', betan),
-                        Median   = paste('Median', betan),
-                        Mode     = paste('Mode', betan),
-                        SE       = 'S.E.',
-                        Lower    = 'Lower',
-                        Upper    = 'Upper',
-                        P        = pn,
-                        Symmetry = 'Symmetry')
+          coltrans <- if(nobeta)
+            c(Mean     = 'Mean',
+              Median   = 'Median',
+              Pmedian  = 'pMedian',
+              Mode     = 'Mode',
+              SE       = 'S.E.',
+              Lower    = 'Lower',
+              Upper    = 'Upper',
+              P        = pn,
+              Symmetry = 'Symmetry')
+          else
+            c(Mean     = paste('Mean', betan),
+              Median   = paste('Median', betan),
+              Mode     = paste('Mode', betan),
+              SE       = 'S.E.',
+              Lower    = 'Lower',
+              Upper    = 'Upper',
+              P        = pn,
+              Symmetry = 'Symmetry')
           colnames(U) <- coltrans[colnames(B)]
           rownames(U) <- rownames(B)
           betanames   <- rownames(B)

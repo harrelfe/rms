@@ -52,7 +52,7 @@ nomogram(fit, ..., adj.to, lp=TRUE, lp.at=NULL,
          fun=NULL, fun.at=NULL, fun.lp.at=NULL, funlabel="Predicted Value",
          interact=NULL, kint=NULL,  conf.int=FALSE, 
          conf.lp=c("representative", "all", "none"),
-         est.all=TRUE, posterior.summary=c('mean', 'median', 'mode'),
+         est.all=TRUE, posterior.summary=c('mean', 'median', 'pMedian', 'mode'),
          abbrev=FALSE, minlength=4, maxscale=100, nint=10, 
          vnames=c("labels","names"),
          varname.label=TRUE, varname.label.sep="=",
@@ -175,8 +175,13 @@ legend.nomabbrev(object, which, x, y, ncol=3, \dots)
   }
 	\item{posterior.summary}{when operating on a Bayesian model such as a
 		result of \code{blrm} specifies whether to use posterior mean
-		(default) vs. posterior mode/median of parameter values in constructing
-		the nomogram}
+		(default) vs. posterior mode/median/pseudomedian of parameter values in constructing
+		the nomogram.  The pseudomedian (\code{posterior.summary='pMedian'})
+		is the Hodges-Lehmann estimator -- the median of all pairwise
+		averages of the posterior draws, computed efficiently by
+		\code{Hmisc::pMedian} rather than by forming all pairs -- which is
+		highly robust to outlying posterior draws while being almost as
+		efficient as the mean.}
   \item{abbrev}{
     Set to \code{TRUE} to use the \code{\link{abbreviate}} function to abbreviate levels of
     categorical factors, both for labeling tick marks and for axis titles.

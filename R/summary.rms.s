@@ -22,7 +22,7 @@ summary.rms <- function(object, ..., ycut=NULL,
                         conf.type=c('individual','simultaneous'),
                         usebootcoef=TRUE,
                         boot.type=c('percentile','bca','basic'),
-                        posterior.summary=c('mean', 'median', 'mode'),
+                        posterior.summary=c('mean', 'median', 'pMedian', 'mode'),
                         verbose=FALSE)
 {	
   obj.name <- as.character(sys.call())[2]

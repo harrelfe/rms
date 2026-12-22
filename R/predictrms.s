@@ -11,7 +11,7 @@ predictrms <-
            conf.type=c('mean', 'individual', 'simultaneous'),
            kint=NULL, na.action=na.keep, expand.na=TRUE,
            center.terms=type=="terms", ref.zero=FALSE,
-           posterior.summary=c('mean', 'median', 'mode'), second=FALSE, ...)
+           posterior.summary=c('mean', 'median', 'pMedian', 'mode'), second=FALSE, ...)
 {
   type              <- match.arg(type)
   conf.type         <- match.arg(conf.type)

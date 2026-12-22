@@ -68,7 +68,7 @@ LaTeX, html, or Typst output with Quarto or RMarkdown,
 \method{anova}{rms}(object, \ldots, main.effect=FALSE, tol=.Machine$double.eps,
       test=c('F','Chisq','LR'), india=TRUE, indnl=TRUE, ss=TRUE,
       vnames=c('names','labels'),
-      posterior.summary=c('mean', 'median', 'mode'), ns=500, cint=0.95,
+      posterior.summary=c('mean', 'median', 'pMedian', 'mode'), ns=500, cint=0.95,
       fitargs=NULL)
 
 \method{print}{anova.rms}(x,
@@ -135,10 +135,14 @@ sums of squares, mean squares, and the Error SS and MS.
 }
 \item{vnames}{set to \code{'labels'} to use variable labels rather than
   variable names in the output}
-\item{posterior.summary}{specifies whether the posterior mode/mean/median
+\item{posterior.summary}{specifies whether the posterior mode/mean/median/pseudomedian
 	beta are to be used as a measure of central tendence of the posterior
 	distribution, for use in relative explained variation from Bayesian
-	models}
+	models.  The pseudomedian (\code{'pMedian'}) is the Hodges-Lehmann
+	estimator -- the median of all pairwise averages of the posterior
+	draws, computed efficiently by \code{Hmisc::pMedian} rather than by
+	forming all pairs -- which is highly robust to outlying posterior
+	draws while being almost as efficient as the mean.}
 \item{ns}{number of random samples from the posterior draws to use for
 	REV highest posterior density intervals}
 \item{cint}{HPD interval probability}

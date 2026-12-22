@@ -28,8 +28,12 @@ by other functions.
 When the model was fitted by a Bayesian function such as \code{blrm},
 highest posterior density intervals for contrasts are computed instead, along with the
 posterior probability that the contrast is positive.
-\code{posterior.summary} specifies whether posterior mean/median/mode is
-to be used for contrast point estimates.
+\code{posterior.summary} specifies whether posterior mean/median/pseudomedian/mode is
+to be used for contrast point estimates.  The pseudomedian (\code{posterior.summary='pMedian'})
+is the Hodges-Lehmann estimator -- the median of all pairwise averages of the
+posterior draws, computed efficiently by \code{Hmisc::pMedian} rather than by
+forming all pairs -- which is highly robust to outlying posterior draws while
+being almost as efficient as the mean.
 
 \code{contrast.rms} also allows one to specify four settings to
 contrast, yielding contrasts that are double differences - the
@@ -81,7 +85,7 @@ contrast(fit, \dots)
          type=c("individual", "average", "joint"),
          conf.type=c("individual","simultaneous","profile"), usebootcoef=TRUE,
          boot.type=c("percentile","bca","basic"),
-         posterior.summary=c('mean', 'median', 'mode'),
+         posterior.summary=c('mean', 'median', 'pMedian', 'mode'),
          weights="equal", conf.int=0.95, tol=1e-7, expand=TRUE,
          se_factor=4, plot_profile=FALSE, quantile=0.5, tmax=NULL, \dots)
 \method{print}{contrast.rms}(x, X=FALSE,
@@ -184,7 +188,12 @@ and no averaging.
 	to compute percentile intervals}
 \item{posterior.summary}{By default the posterior mean is used.
 	Specify \code{posterior.summary='median'} to instead use the posterior
-	median and likewise \code{posterior.summary='mode'}.  Unlike other
+	median, \code{posterior.summary='pMedian'} to use the posterior
+	pseudomedian (the Hodges-Lehmann estimator -- the median of all
+	pairwise averages of the posterior draws, computed efficiently by
+	\code{Hmisc::pMedian} rather than by forming all pairs -- which is
+	highly robust to outlying posterior draws while being almost as
+	efficient as the mean), and likewise \code{posterior.summary='mode'}.  Unlike other
 functions, \code{contrast.rms} does not default to \code{'mode'} because
 point estimates come from contrasts and not the original model
 coefficients point estimates.}
