@@ -29,6 +29,11 @@ contrast.rms <-
     stop("tmax is only used with fun='mean'")
   conf.type         <- match.arg(conf.type)
   boot.type         <- match.arg(boot.type)
+  # Claude Sonnet 5 2026-12-23          1 line
+  # Captured before match.arg() below reassigns posterior.summary, so the
+  # bayes fun= branch can tell "left at the default" from "mean explicitly
+  # requested" -- see print.contrast.rms's 'esta' branch.
+  posterior.summary.missing <- missing(posterior.summary)
   posterior.summary <- match.arg(posterior.summary)
 
   draws <- fit$draws
@@ -280,9 +285,15 @@ contrast.rms <-
                           as.character(1 : ncol(pa))
     colnames(pa) <- colnames(pb) <- cnames
 
+    # Claude Sonnet 5 2026-12-23          2 lines
+    # Record what to show in print.contrast.rms's 'esta' branch: the
+    # caller's explicit posterior.summary choice, or 'all' (show every
+    # point-summary statistic, as this branch always did previously) when
+    # left at the default.
     res <- list(esta=pa, estb=pb,
                 Xa=xa, Xb=xb,
-                nvary=length(vary))
+                nvary=length(vary),
+                posterior.summary=if(posterior.summary.missing) 'all' else posterior.summary)
     return(structure(res, class='contrast.rms'))
     }   # end if bayes & length(fun) ...
 
@@ -757,11 +768,32 @@ print.contrast.rms <- function(x, X=FALSE, fun=function(u) u,
   if('esta' %in% names(x)) {
     esta <- x$esta
     estb <- x$estb
+    # Claude Sonnet 5 2026-12-23          16 lines
+    # posterior.summary (absent on objects created before this field was
+    # added) now selects which point-summary statistic(s) to print here:
+    # one of 'mean'/'median'/'pMedian'/'mode' shows just that statistic;
+    # 'all' (the default when the caller left posterior.summary
+    # unspecified in contrast()) shows mean, median, and pMedian together,
+    # as this branch always did before pMedian existed (mode is not part
+    # of 'all' since it was never shown here either, and was never asked
+    # to be).
+    ps  <- x$posterior.summary
+    if(! length(ps)) ps <- 'all'
+    lab <- c(mean='Posterior Mean', median='Posterior Median',
+             pMedian='Posterior pMedian', mode='Posterior Mode')
+    pmode <- function(u) { dens <- density(u); dens$x[which.max(dens$y)[1]] }
     f <- function(x) {
       hpd <- rmsb::HPDint(x, prob)
-      r <- c(mean(x), median(x), hpd)
-      names(r) <- c('Posterior Mean', 'Posterior Median',
-                    paste(c('Lower', 'Upper'), prob, 'HPD'))
+      if(ps == 'all') {
+        r <- c(mean(x), median(x), Hmisc::pMedian(x), hpd)
+        names(r) <- c(lab[c('mean', 'median', 'pMedian')],
+                      paste(c('Lower', 'Upper'), prob, 'HPD'))
+      } else {
+        stat <- switch(ps, mean=mean(x), median=median(x),
+                       pMedian=Hmisc::pMedian(x), mode=pmode(x))
+        r <- c(stat, hpd)
+        names(r) <- c(lab[ps], paste(c('Lower', 'Upper'), prob, 'HPD'))
+      }
       r
     }
     cat('\nPosterior Summaries for First X Settings\n\n')
