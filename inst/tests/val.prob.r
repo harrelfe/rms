@@ -30,3 +30,7 @@ phat <- plogis(pred.logit)
 val.prob(phat, y[101:200], m=20, cex=.5)  # subgroups of 20 obs.
 
 val.prob(x2[101:200], y[101:200], m=20, cex=.5)  # subgroups of 20 obs.
+
+# riskdist=FALSE omits the risk distribution without changing the statistics
+s <- val.prob(phat, y[101:200], m=20, riskdist=FALSE)
+stopifnot(all.equal(s, val.prob(phat, y[101:200], m=20, pl=FALSE)))
