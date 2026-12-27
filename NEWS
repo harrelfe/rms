@@ -1,4 +1,5 @@
 Changes in version 8.3-1 (2026-12-27)
+  * orm: the Brier score is now computed and printed (stats element 'Brier').  It is for the event Y >= the level of the middle intercept (interceptRef), which is the definition lrm already uses.  It is NA when censoring leaves that event unknown for any observation.
   * lrm: penalized fits with weights reported a likelihood ratio chi-square and effective d.f. that ignored the weights
   * orm.fit, orm: with cluster() and scale=TRUE, coefficients, standard errors, and predictions were returned on the standardized scale
   * orm: penalized fits with cluster() failed with 'non-conformable arguments'

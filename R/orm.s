@@ -507,7 +507,7 @@ print.orm <- function(x, digits=4, r2=c(0,2,4), coefs=TRUE, pg=FALSE,
     r2m <- R2Measures(NA, NA, 2, 2)
     statsnam <- c("Obs", "ESS", "Distinct Y", "Median Y", "Max Deriv",
             "Model L.R.", "d.f.", "P", "Score", "Score P",
-            "rho", "Dxy", "R2", names(r2m), "g", "gr", "pdm")
+            "rho", "Dxy", "R2", names(r2m), "g", "gr", "pdm", "Brier")
     stats <- rep(NA, length(statsnam))
     names(stats) <- statsnam
     }
@@ -543,6 +543,7 @@ print.orm <- function(x, digits=4, r2=c(0,2,4), coefs=TRUE, pg=FALSE,
                       g         = if(pg) stats['g'],
                       gr        = if(pg) stats['gr'],
                       '|P(Y>=median)-0.5|' = stats['pdm'],
+                      Brier     = stats['Brier'],
                       dec       = 3)
   if(any(newr2)) names(disc)[names(disc) == 'R2m'] <- names(stats[newr2])
 

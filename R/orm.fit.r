@@ -1303,6 +1303,18 @@ orm.fit <- function(x=NULL, y, cluster=NULL,
     ## probability of being >= marginal median
     cump <- eval(fam[1])
     pdm <- mean(abs(cump(lpi) - 0.5))
+    # Claude Sonnet 5.6 2026-12-27   12 lines
+    # Brier score for the event Y >= level kmid (the middle intercept).  lo, hi
+    # bound each Y on the 0:k scale.  B is NA if censoring leaves any event unknown.
+    lo <- y
+    hi <- if(isOcens) y2 else y
+    if(anycens) {
+      lo <- ifelse(y2 == k + 1, pmin(y + 1, k), pmax(y, 0))
+      hi <- ifelse(y2 == k + 1, k, ifelse(y == -1, pmax(y2 - 1, 0), y2))
+    }
+    event <- ifelse(lo >= kmid, 1, ifelse(hi < kmid, 0, NA))
+    brier <- if(anyNA(event)) NA_real_ else
+      sum(weights * (cump(lpi) - event) ^ 2) / sum(weights)
     rho <- if(anycens) NA else if(p == 0 || diff(range(lpi)) == 0e0) 0e0 else cor(rank(lpi), rank(y))
     ## Somewhat faster:
     ## rho <- .Fortran('rcorr', cbind(lp, y), as.integer(n), 2L, 2L, r=double(4),
@@ -1315,11 +1327,11 @@ orm.fit <- function(x=NULL, y, cluster=NULL,
     Dxy    <- 2 * (cindex - .5)
 
     stats <- c(n, ess, length(numy), mediany, z$dmax, model.lr, model.df,
-              model.p, score, score.p, rho, Dxy, r2, r2m, g, exp(g), pdm)
+              model.p, score, score.p, rho, Dxy, r2, r2m, g, exp(g), pdm, brier)
 
     nam <- c("Obs", "ESS", "Distinct Y", "Median Y", "Max Deriv",
             "Model L.R.", "d.f.", "P", "Score", "Score P",
-            "rho", "Dxy", "R2", names(r2m), "g", "gr", "pdm")
+            "rho", "Dxy", "R2", names(r2m), "g", "gr", "pdm", "Brier")
     names(stats) <- nam
     }
 
