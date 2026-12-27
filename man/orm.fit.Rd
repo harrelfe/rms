@@ -284,6 +284,10 @@ back as \code{NA}.
 when \code{cluster} is given, \code{maxit.outer>1})
 \item \code{coefficients}: estimated parameters (intercepts then slopes)
 \item \code{family}, \code{famfunctions}: see \code{\link[=orm]{orm()}}
+\item \code{n_omitted_censored}: number of observations omitted from the likelihood
+because their censoring intervals include every \code{Y} level, e.g. they are
+right-censored before the first uncensored value, and so carry no information.  A warning is issued when this is positive.  The
+observations are still counted in \code{Obs} and \code{Ncens1}.
 \item \code{deviance}: named vector of \code{-2} log likelihoods, in the order
 computed. Element names, in order (present or absent according to
 which of censoring/an offset/covariates/clustering actually

@@ -36,6 +36,8 @@ one less than the number of distinct ordinal levels:
 \item \code{y == -1}: left censored, with upper bound \code{y2}
 \item \code{y2 == k + 1}: right censored, with lower bound \code{y}
 \item \verb{0 <= y < y2 <= k}: interval censored
+\item \code{y == -1} and \code{y2 == k + 1}: censored on both sides (no information);
+\code{ia} is returned as 0 and the observation is to be left out of the likelihood
 }
 
 The contribution of observation \code{i} to the likelihood is
