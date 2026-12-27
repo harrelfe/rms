@@ -275,7 +275,9 @@ index, other \eqn{R^2} measures, the \eqn{g}-index, \code{gr} (the
 difference between 0.5 and the estimated probability that
 \eqn{y \geq} the marginal median). When \code{penalty.matrix} is
 present, the chi-square, d.f., and P-value are not corrected for
-the effective d.f. When \code{cluster} is given, the score-test-related
+the effective d.f. For a fit with Y-dependent effects (\code{yde}), \eqn{\rho},
+\eqn{Dxy}, \eqn{g}, \code{gr}, and \code{pdm} use the linear predictor at the middle
+intercept, including the Y-dependent terms. When \code{cluster} is given, the score-test-related
 elements are not currently available (see \strong{Details}) and come
 back as \code{NA}.
 \item \code{fail}: set to \code{TRUE} if convergence failed (and \code{maxit>1}, or,
