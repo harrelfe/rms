@@ -1,3 +1,36 @@
+# Claude Sonnet 5.6 2026-12-27          25 lines
+# For a yde fit the linear predictor at cutoff j (intercept j) is
+# alpha[j] + X beta + Z Tau ytransmat[j+1, ].  Returns ZT = Z Tau, the k x m
+# matrix G (row j for cutoff j), Xa = X plus any yde design columns not in X,
+# the matrix M mapping yde columns to columns of Xa, and the pa x k matrix B
+# of effective coefficients of Xa at each cutoff
+ydeResidInfo <- function(object, k) {
+  X <- unclass(object[['x']])
+  Z <- unclass(object[['z']])
+  if(! length(X) || ! length(Z))
+    stop('you must specify x=TRUE, y=TRUE in a yde fit to get these residuals')
+  p    <- ncol(X)
+  q    <- ncol(Z)
+  cof  <- unname(object$coefficients)
+  Tau  <- matrix(cof[-(1 : (k + p))], nrow=q)
+  G    <- object$ytransmat[-1, , drop=FALSE]
+  j    <- match(colnames(Z), colnames(X))
+  for(i in which(! is.na(j)))
+    if(! isTRUE(all.equal(unname(Z[, i]), unname(X[, j[i]])))) j[i] <- NA
+  new  <- which(is.na(j))
+  j[new] <- p + seq_along(new)
+  Xa   <- cbind(X, Z[, new, drop=FALSE])
+  # same name but different basis (e.g. other spline knots) in X and yde
+  i <- p + which(colnames(Z)[new] %in% colnames(X))
+  colnames(Xa)[i] <- paste(colnames(Xa)[i], '(yde)')
+  pa   <- ncol(Xa)
+  M    <- matrix(0, pa, q)
+  M[cbind(j, seq_len(q))] <- 1
+  B    <- c(cof[k + seq_len(p)], rep(0, pa - p)) + M %*% Tau %*% t(G)
+  rownames(B) <- colnames(Xa)
+  list(ZT=Z %*% Tau, G=G, Xa=Xa, M=M, B=B, p=p)
+}
+
 residuals.lrm <-
   function(object, 
            type=c("li.shepherd", "ordinary","score","score.binary","pearson",
@@ -30,8 +63,18 @@ residuals.lrm <-
   if(ordone && !missing(kint)) 
     stop('may not specify kint for li.shepherd, partial, score, score.binary, or gof')
   if(isorm) L <- L - cof[attr(L, 'intercepts')] + cof[1]
+  # Claude Sonnet 5.6 2026-12-27          3 lines
+  # linear.predictors do not include any offset
+  off <- if(length(object$offset)) object$offset else 0
+  L   <- L + off
 
   if(k > 1 && kint != 1 && ! ordone) L <- L - cof[1] + cof[kint]
+  # Claude Sonnet 5.6 2026-12-27          5 lines
+  # score residuals for yde fits come from object$mscore and need none of this
+  isyde <- isorm && length(object$qyde) && object$qyde > 0 && type != 'score'
+  yd    <- if(isyde) ydeResidInfo(object, k)
+  ydt   <- function(j) if(isyde) drop(yd$ZT %*% yd$G[j, ]) else 0
+  if(! ordone) L <- L + ydt(kint)
   P <- cumprob(L)
   if(length(Y <- object[['y']]) == 0)
      stop("you did not specify y=TRUE in the fit")
@@ -63,10 +106,10 @@ residuals.lrm <-
                     dimnames=list(if(k > 1) lev2,
                       c("Sum of squared errors", "Expected value|H0",
                         "SD", "Z", "P")))
-    X <- cbind(1, X)
+    X <- cbind(1, if(isyde) yd$Xa else X)
     for(j in 1:k) {
       y <- Y >= j
-      p <- cumprob(L - cof[1] + cof[j])
+      p <- cumprob(L - cof[1] + cof[j] + ydt(j))
       sse <- sum((y - p)^2)
       wt <- p * (1 - p)
       d <- 1 - 2 * p
@@ -89,7 +132,8 @@ residuals.lrm <-
   if(type %in% c('score','score.binary')) {
     nc <- length(cof)
     if(missing(which))
-      which <- if(type == 'score.binary') seq(nc - k) else 1 : nc
+      which <- if(type == 'score.binary')
+                 seq_len(if(isyde) yd$p else nc - k) else 1 : nc
   }
 
   if(type=='score' || type=='score.binary')
@@ -134,7 +178,7 @@ residuals.lrm <-
     for(j in 1 : k) {
       z <- if(isocens) geqOcens(YO$a, YO$b, YO$ctype, j) else Y >= j
       nna <- ! is.na(z)
-      lp  <- L - cof[1] + cof[j]
+      lp  <- L - cof[1] + cof[j] + ydt(j)
       rj  <- rep(NA, length(L))
       i1 <- nna & z == 1
       i0 <- nna & z == 0
@@ -171,7 +215,10 @@ residuals.lrm <-
     ## set defaults in fctn def'n
     ## Compute probabilities of being in observed cells
     # pc    <- ifelse(Y==0, 1 - z(1), ifelse(Y == k, z(k), z(Y) - z(Y + 1)) )
-    xname   <- dimnames(X)[[2]]
+    # Claude Sonnet 5.6 2026-12-27          3 lines
+    # for a yde fit mscore also has columns for the yde coefficients
+    xname   <- if(isorm && length(object$qyde) && object$qyde > 0)
+                 cnam[-(1:k)] else dimnames(X)[[2]]
     yname   <- as.character(formula(object))[2]
     ints    <- c(1e100, cof[1 : k], -1e100)
     L       <- L - cof[1]
@@ -227,7 +274,19 @@ residuals.lrm <-
   if(type == "li.shepherd") {
     if(length(X <- object[['x']]) == 0)
       stop("you did not use x=TRUE in the fit")
-    Xbeta <- as.vector(X %*% cof[- (1:k)])
+    if(isyde) {
+      # Claude Sonnet 5.6 2026-12-27          9 lines
+      # Y is coded 0, ..., k; cutoffs Y and Y + 1 use their own yde terms
+      eta <- unname(L - cof[1])      # X beta, plus any offset
+      S   <- function(j)
+        unname(cumprob(cof[j] + eta + rowSums(yd$ZT * yd$G[j, , drop=FALSE])))
+      cumprob1 <- 1 - S(pmax(Y, 1))
+      cumprob1[Y == 0] <- 0
+      cumprob2 <- 1 - S(pmin(Y + 1, k))
+      cumprob2[Y == k] <- 1
+      return(cumprob1 + cumprob2 - 1)
+    }
+    Xbeta <- as.vector(X %*% cof[- (1:k)]) + off
     cofflank <- c(NA, cof, NA)
     cumprob1 <- 1 - as.vector(cumprob(cofflank[Y + 1L] + Xbeta))
     cumprob1[Y==0] <- 0
@@ -263,20 +322,24 @@ residuals.lrm <-
       stop("you did not specify x=TRUE in the fit")
     cof.int <- cof[1 : k]
     cof     <- cof[- (1 : k)]
+    # Claude Sonnet 5.6 2026-12-27          1 line
+    if(isyde) { X <- yd$Xa; B <- yd$B }
     if(! missing(which)) {
       X <- X[, which, drop=FALSE]
       cof <- cof[which]
+      if(isyde) B <- B[which, , drop=FALSE]
     }
     atx <- attributes(X)
     dx <- atx$dim
     if(k==1) r <- X * matrix(cof, nrow=dx[1], ncol=dx[2], byrow=TRUE) +
       (Y - P) / P / (1 - P)
     else {
-      r <- X * matrix(cof, nrow=dx[1], ncol=dx[2], byrow=TRUE)
+      if(! isyde) r <- X * matrix(cof, nrow=dx[1], ncol=dx[2], byrow=TRUE)
       R <- array(NA, dim=c(dx, k), dimnames=c(atx$dimnames, list(lev2)))
       for(j in 1:k) {
         y <- Y >= j
-        p <- cumprob(L - cof.int[1] + cof.int[j])
+        p <- cumprob(L - cof.int[1] + cof.int[j] + ydt(j))
+        if(isyde) r <- X * matrix(B[, j], nrow=dx[1], ncol=dx[2], byrow=TRUE)
         R[,,j] <- r + (y - p) / p / (1 - p)
       }
     }
@@ -361,16 +424,24 @@ residuals.lrm <-
   if(type %in% c("dfbeta", "dfbetas", "dffit", "dffits", "hat", "lp1")) {
     if(length(X <- unclass(object[['x']])) == 0)
       stop("you did not specify x=TRUE for the fit")
+    if(isyde) X <- yd$Xa
     v <- P * (1 - P)
-    g <- lm(L + (Y - P) / v ~ X, weights=v)
+    g <- lm(L - off + (Y - P) / v ~ X, weights=v)
     infl <- lm.influence(g)
     dfb <- coef(infl)    ## R already computed differences
     
-    dimnames(dfb) <- list(rnam, c(cnam[kint], cnam[-(1:k)]))
+    dimnames(dfb) <- list(rnam, c(cnam[kint], if(isyde) colnames(X) else cnam[-(1:k)]))
     if(type=="dfbeta") return(naresid(naa, dfb))
     if(type=="dfbetas") {
       ## i <- c(kint, (k+1):length(cof))
-      vv <- vcov(object, intercepts=1)
+      vv <- vcov(object, intercepts=if(isyde) kint else 1)
+      if(isyde) {
+        # Claude Sonnet 5.6 2026-12-27          4 lines
+        # variance of the effective coefficients at cutoff kint
+        C  <- cbind(diag(1, ncol(X), yd$p), t(yd$G[kint, ]) %x% yd$M)
+        C  <- rbind(c(1, rep(0, ncol(C))), cbind(0, C))
+        vv <- C %*% as.matrix(vv) %*% t(C)
+      }
       return(naresid(naa, sweep(dfb, 2, Matrix::diag(vv)^.5,"/")))
       ## was diag(object$var[i, i])
     }

@@ -34,10 +34,15 @@ pentrace <-
 
   if(missing(fitter))
     fitter <- switch(clas,
-                     ols=function(x, y, maxit, ...) lm.pfit(x, y, ...),
+                     ols=function(x, y, maxit, ...) lm.pfit(x, y, offset=Offset, ...),
                      lrm=function(x, y, maxit=20, ...)
-                            lrm.fit(x, y, maxit=maxit, ...),
-                     orm=function(x, y, maxit=20, ...) orm.fit(x, y, maxit=maxit, ...),
+                            lrm.fit(x, y, maxit=maxit, offset=Offset,
+                                    weights=Weights, ...),
+                     orm=function(x, y, maxit=20, family=Family, ...)
+                            orm.fit(x, y, maxit=maxit, family=family,
+                                    offset=Offset, weights=Weights,
+                                    cluster=Cluster, mre=Mre, Z=Z,
+                                    ytrans=Ytrans, ...),
                      cph=function(x, y, maxit=20, ...) coxphFit(x, y,
                                         strata=Strata, iter.max=maxit,
                                         eps=.0001, method="efron",
@@ -50,11 +55,33 @@ pentrace <-
   if(!length(fitter))stop("fitter not valid")
 
   Strata <- fit$strata
+  # Claude Sonnet 5.6 2026-12-27          12 lines
+  # Carry along everything else that defines the fitted model
+  Weights <- fit[['weights']]
+  if(isols && length(Weights)) stop('may not specify penalty with weights')
+  Family  <- if(length(fit[['family']]) && clas == 'orm') fit$family else 'logistic'
+  Z       <- fit[['z']]
+  Ytrans  <- fit[['ytrans']]
+  re      <- length(fit[['sigma']]) || length(fit[['sigma1']])  # random effects
+  Cluster <- if(re) fit$clusterInfo$cluster
+  Mre     <- if(re) fit$clusterInfo$mix_re
+  if(length(fit[['qyde']]) && fit$qyde > 0 && ! length(Z))
+    stop('you did not specify x=TRUE in the yde fit')
+  # Claude Sonnet 5.6 2026-12-27          3 lines
+  Offset <- fit$offset
+  if(! length(Offset) && 'offset' %in% all.names(fit$sformula))
+    stop('the model has an offset; refit it with this version of rms before using pentrace')
 
   if(!missing(subset)) {
     Y <- Y[subset,, drop=FALSE]
     X <- X[subset,, drop=FALSE]
     Strata <- Strata[subset, drop=FALSE]  # NULL[] is NULL
+    Offset <- Offset[subset]
+    # Claude Sonnet 5.6 2026-12-27          4 lines
+    Weights <- Weights[subset]
+    Z       <- Z[subset,, drop=FALSE]
+    Cluster <- Cluster[subset]
+    Mre     <- Mre[subset]
   }
   n <- nrow(Y)
 
@@ -186,7 +213,9 @@ pentrace <-
     if(i==1) Coef <- if(keep.coef) matrix(NA,ncol=length(fit$coef),nrow=np)
     else NULL
 
-   if(unpenalized) f <- fit
+   # Claude Sonnet 5.6 2026-12-27          2 lines
+   # The original fit cannot serve as the unpenalized fit under subset=
+   if(unpenalized && missing(subset)) f <- fit
     else {
       if(length(penfact) == 1 || !islist) pm <- penfact * penalty.matrix
       else {
@@ -205,6 +234,11 @@ pentrace <-
       stats <- f$stats
       df[i] <- stats['d.f.']
       lr    <- stats['Model L.R.']
+      # Claude Sonnet 5.6 2026-12-27          4 lines
+      # ols() and lm.pfit() define LR differently when there is an offset
+      if(isols && unpenalized && length(Offset))
+        lr <- lm.pfit(X, Y, offset=Offset, tol=tol,
+                      penalty.matrix=0 * penalty.matrix)$stats['Model L.R.']
       dag <- if(unpenalized) rep(1, length(df[i]))
       else
         f$effective.df.diagonal
@@ -212,6 +246,7 @@ pentrace <-
     else {
       v <- f$var   #Later: vcov(f, regcoef.only=T)
       if(! length(v)) v <- infoMxop(f$info.matrix, invert=TRUE)
+      if(! re) {
       f.nopenalty <- fitter(X, Y, initial=f$coef, maxit=1, tol=tol, ...)
       if(length(f.nopenalty$fail) && f.nopenalty$fail)
         stop('fitter failed.  Try changing maxit or tol')
@@ -220,8 +255,14 @@ pentrace <-
         else
           Matrix::solve(f.nopenalty$var, tol=tol) # -> vcov
       dag <- Matrix::diag(info.matrix.unpenalized %*% v)
-      df[i] <- if(ns == 0)sum(dag) else sum(dag[- (1 : ns)])
       lr <- f.nopenalty$stats["Model L.R."]
+      }
+      # Claude Sonnet 5.6 2026-12-27          4 lines
+      else {  # random effects: see reEffDF() in orm.s
+        dag <- reEffDF(v, pm, ns)$dag
+        lr  <- f$stats["Model L.R."]
+      }
+      df[i] <- if(ns == 0)sum(dag) else sum(dag[- (1 : ns)])
       if(verbose) {
         cat('non slopes',ns,'\neffective.df.diagonal:\n')
         print(dag)
@@ -239,6 +280,7 @@ pentrace <-
       f.best   <- f
       var.adj.best <- if(unpenalized || isols)
         if(length(f$var)) f$var else infoMxop(f$info.matrix, invert=TRUE)
+      else if(re) reEffDF(v, pm, ns, 'sandwich')$var
       else
         v %*% info.matrix.unpenalized %*% v
       diag.best <- dag

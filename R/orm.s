@@ -185,6 +185,8 @@ orm <- function(formula, yde=NULL, ytrans=NULL, data=environment(formula),
   else labelPlotmath(ylab, paste0(uni, 's'))
 
   f$sformula <- sformula
+  # Claude Sonnet 5.6 2026-12-27          1 line
+  if(length(atrx$offset)) f$offset <- atrx$offset    # used by pentrace
   # Claude Sonnet 5 2026-11-17          3 lines
   # Stored only when yde was used, so a plain orm() fit's object is
   # unchanged -- predictrms()'s existing second=TRUE mechanism reads
@@ -211,21 +213,32 @@ orm <- function(formula, yde=NULL, ytrans=NULL, data=environment(formula),
     v <- infoMxop(info, invert=TRUE)
 
     if(var.penalty == 'sandwich') f$var.from.info.matrix <- v
-    f.nopenalty <-
-        fitter(X, Y, family=family, offset=offs,
-               cluster=cluster, mre=mix_re,
-               Z=Z, ytrans=ytrans,
-               initial=f$coef, maxit=1,
-               weights=weights, normwt=normwt)
-    ##  info.matrix.unpenalized <- solvet(f.nopenalty$var, tol=tol)
-    info.matrix.unpenalized <- infoMxop(f.nopenalty$info.matrix)
-    ## Why can't just just come from f$info.matrix ??
-    dag <- Matrix::diag(info.matrix.unpenalized %*% v)
+    # Claude Sonnet 5.6 2026-12-27          5 lines
+    # With random effects the information matrix also has the variance
+    # parameters.  Get the effective d.f. from v and the penalty matrix; the
+    # deviances already exclude the penalty, so no refit is needed for LR
+    if(length(cluster)) {
+      w    <- reEffDF(v, penalty.matrix, nrp, var.penalty)
+      dag  <- w$dag
+      f$var <- w$var
+      lr   <- f$stats["Model L.R."]
+    } else {
+      f.nopenalty <-
+          fitter(X, Y, family=family, offset=offs,
+                 cluster=cluster, mre=mix_re,
+                 Z=Z, ytrans=ytrans,
+                 initial=f$coef, maxit=1,
+                 weights=weights, normwt=normwt)
+      ##  info.matrix.unpenalized <- solvet(f.nopenalty$var, tol=tol)
+      info.matrix.unpenalized <- infoMxop(f.nopenalty$info.matrix)
+      ## Why can't just just come from f$info.matrix ??
+      dag <- Matrix::diag(info.matrix.unpenalized %*% v)
+      f$var <- if(var.penalty == 'simple') v else
+         v %*% info.matrix.unpenalized %*% v
+      lr   <- f.nopenalty$stats["Model L.R."]
+    }
     f$effective.df.diagonal <- dag
-    f$var <- if(var.penalty == 'simple') v else
-       v %*% info.matrix.unpenalized %*% v
     df   <- sum(dag[-(1:nrp)])
-    lr   <- f.nopenalty$stats["Model L.R."]
     pval <- 1 - pchisq(lr, df)
     f$stats[c('d.f.','Model L.R.','P')] <- c(df, lr, pval)
   }
@@ -833,3 +846,19 @@ plot.ExProb <- function(x, ..., data=NULL,
 ## later in this file, are unrelated and were not touched -- none of
 ## them are print.* methods calling prModFit().
 ## -----------------------------------------------------------------------
+
+# Claude Sonnet 5.6 2026-12-27          15 lines
+# Effective d.f. and covariance matrix for a penalized random-effects fit.
+# v is the covariance matrix of intercepts and regression coefficients from the
+# penalized information matrix H = I + P, after removing the random-effect
+# variance parameters.  diag(I H^-1) = 1 - diag(P H^-1), and P is zero except
+# for the regression coefficients, which follow the ns intercepts
+reEffDF <- function(v, penalty.matrix, ns, var.penalty='simple') {
+  v   <- as.matrix(v)
+  j   <- ns + seq_len(nrow(penalty.matrix))
+  dag <- rep(1., nrow(v))
+  dag[j] <- 1. - diag(penalty.matrix %*% v[j, j, drop=FALSE])
+  if(var.penalty == 'sandwich')
+    v <- v - v[, j, drop=FALSE] %*% penalty.matrix %*% v[j, , drop=FALSE]
+  list(dag=dag, var=v)
+}

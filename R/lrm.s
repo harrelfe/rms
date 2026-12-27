@@ -100,6 +100,8 @@ lrm <- function(formula, data=environment(formula),
     }
 
   f$call <- NULL
+  # Claude Sonnet 5.6 2026-12-27          1 line
+  if(length(atrx$offset)) f$offset <- atrx$offset    # used by pentrace
   if(model) f$model <- m
   if(x) f$x <- X
   if(y) f$y <- Y
@@ -112,7 +114,9 @@ lrm <- function(formula, data=environment(formula),
     v <- infoMxop(info, invert=TRUE)
     # if(var.penalty=='sandwich') f$var.from.info.matrix <- v
     f.nopenalty <-
-        lrm.fit(X, Y, offset=offs, initial=f$coef, maxit=1, ...)
+        # Claude Sonnet 5.6 2026-12-27          2 lines
+        lrm.fit(X, Y, offset=offs, initial=f$coef, maxit=1,
+                weights=weights, normwt=normwt, ...)
     ##  info.matrix.unpenalized <- solvet(f.nopenalty$var, tol=tol)
     info.matrix.unpenalized <- infoMxop(f.nopenalty$info.matrix)
     dag <- Matrix::diag(info.matrix.unpenalized %*% v)

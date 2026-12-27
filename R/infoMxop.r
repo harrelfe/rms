@@ -80,6 +80,18 @@ infoMxop <- function(info, i, invert=! missing(i) || ! missing(B),
       k      <- nrow(ab) # no. of intercepts = nrow(a)
       p      <- ncol(ab) - nsigma  # no. of betas
       if(np) return(k + p)
+      # Claude Sonnet 5.6 2026-12-27          12 lines
+      # Code below assumes the random-effect variance parameters come last,
+      # but with yde and mre the yde columns follow them
+      if(nsigma) {
+        ord   <- c(setdiff(seq_along(xname), c(sigma1_xpos, sigma2_xpos)),
+                   sigma1_xpos, sigma2_xpos)
+        b     <- b [ord, ord, drop=FALSE]
+        ab    <- ab[, ord, drop=FALSE]
+        xname <- xname[ord]
+        sigma1_xpos <- which(xname == 'log(sigma)')
+        sigma2_xpos <- which(xname == 'sigma2')
+      }
       ## Claude Sonnet 5 2026-09-07          4 lines
       ## Global (whole-info-matrix) positions of log(sigma)/sigma2,
       ## now that k is known -- xname's own positions are offset by k
@@ -107,6 +119,11 @@ infoMxop <- function(info, i, invert=! missing(i) || ! missing(B),
   # ChatGPT confirmed that extracting submatrices of t(trans) x V x trans equals
   # operating on a submatrix of trans: https://chatgpt.com/share/676e6cb9-bde0-800a-b5f6-0b2c53393ae1
   if(length(sc)) {
+    # Claude Sonnet 5.6 2026-12-27          4 lines
+    # yde columns follow the betas and are not scaled
+    nz       <- p - length(sc$sd)
+    sc$mean  <- c(as.vector(sc$mean), rep(0., nz))
+    sc$sd    <- c(as.vector(sc$sd),   rep(1., nz))
     # t(trans) %*% covariance matrix %*% trans = rescaled cov matrix
     trans <- rbind(cbind(Matrix::Diagonal(k), Matrix::Matrix(0., k, p)),
                    cbind(Matrix::Matrix(- rep(sc$mean / sc$sd, k), ncol=k),

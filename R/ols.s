@@ -149,7 +149,6 @@ ols <- function(formula, data=environment(formula),
   if(model) fit$model <- m
   if(linear.predictors) {
     fit$linear.predictors <- Y - fit$residuals
-    if(length(offset)) fit$linear.predictors <- fit$linear.predictors + offset
     names(fit$linear.predictors) <- names(Y)
   }
   if(y) fit$y <- Y
@@ -162,6 +161,8 @@ ols <- function(formula, data=environment(formula),
   fit <- c(fit, list(call=call, terms=Terms, Design=atr,
                      non.slopes=1, na.action=nact,
                      scale.pred=scale, fail=FALSE))
+  # Claude Sonnet 5.6 2026-12-27          1 line
+  if(length(offset)) fit$offset <- offset    # used by pentrace
   fit$assign <- assig
   fit$sformula <- sformula
   class(fit) <- c("ols", "rms", "lm")

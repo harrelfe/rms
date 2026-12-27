@@ -474,7 +474,9 @@
 #'   difference between 0.5 and the estimated probability that
 #'   \eqn{y \geq} the marginal median). When `penalty.matrix` is
 #'   present, the chi-square, d.f., and P-value are not corrected for
-#'   the effective d.f. When `cluster` is given, the score-test-related
+#'   the effective d.f. For a fit with Y-dependent effects (`yde`), \eqn{\rho},
+#'   \eqn{Dxy}, \eqn{g}, `gr`, and `pdm` use the linear predictor at the middle
+#'   intercept, including the Y-dependent terms. When `cluster` is given, the score-test-related
 #'   elements are not currently available (see **Details**) and come
 #'   back as `NA`.
 #' - `fail`: set to `TRUE` if convergence failed (and `maxit>1`, or,
@@ -986,10 +988,18 @@ orm.fit <- function(x=NULL, y, cluster=NULL,
   if(! anycens) { loglik <- -2 * sum(sumwty * log(sumwty / sum(sumwty)))
                   names(loglik) <- 'intercepts' }
 
+  # Claude Sonnet 5.6 2026-12-27          6 lines
+  # initial with maxit=1 asks for the model evaluated at these values (penalized
+  # orm, pentrace).  Keep them for the fit with x, and iterate the intercept-only
+  # fits below to convergence, as they define the null model for the LR chi-square
+  evalinit  <- initial.there && maxit == 1 && p > 0 && is.numeric(initial)
+  supplied  <- if(evalinit) initial
+  nullmaxit <- if(evalinit) 30L else maxit
+
   if(anycens || (p==0 & ! ofpres)) {
     z <- ormfit(NULL, y, y2, k, intcens, initial=initial[1 : k],
                 offset=offset, wt=weights,
-                penmat=penmat, opt_method=opt_method, maxit=maxit,
+                penmat=penmat, opt_method=opt_method, maxit=nullmaxit,
                 tolsolve=tol, objtol=eps, gradtol=gradtol, paramtol=abstol,
                 trace=trace, link=link, iname=iname, xname=xname,
                 maxetastep=maxetastep)
@@ -1011,7 +1021,7 @@ orm.fit <- function(x=NULL, y, cluster=NULL,
     ## Check that lrm.fit uses penmat in this context   ??
     z <- ormfit(NULL, y, y2, k, intcens, initial=initial[1 : k],
                 offset=offset, wt=weights,
-                penmat=penmat, opt_method=opt_method, maxit=maxit,
+                penmat=penmat, opt_method=opt_method, maxit=nullmaxit,
                 tolsolve=tol, objtol=eps, gradtol=gradtol, paramtol=abstol,
                 trace=trace, link=link, iname=iname, xname=xname,
                 maxetastep=maxetastep)
@@ -1022,6 +1032,9 @@ orm.fit <- function(x=NULL, y, cluster=NULL,
     initial <- c(z$coef, rep(0., p))
     if(p == 0) info <- z$info
   }
+
+  # Claude Sonnet 5.6 2026-12-27          1 line
+  if(evalinit) initial <- supplied
 
   if(p > 0) {
     # Fit model with intercept(s), offset, covariables
@@ -1046,16 +1059,6 @@ orm.fit <- function(x=NULL, y, cluster=NULL,
     # (PO-part) linear predictor used for stats like R2.
     lp <- if(p > 0) matxv(x, kof[1 : (k + p)], kint=kmid) else rep(kof[kmid], n)
 
-    if(scale) {
-      betas         <- kof[(k + 1) : (k + p)]
-      kof[1 : k]    <- kof[1 : k] - sum(betas * xbar / xsd)
-      kof[(k + 1) : (k + p)] <- betas / xsd
-      xbar          <- as.vector(xbar)
-      names(xbar)   <- xname[seq_len(p)]
-      xsd           <- as.vector(xsd)
-      names(xsd)    <- xname[seq_len(p)]
-      info$scale    <- list(mean=xbar, sd=xsd)
-    }
   } else lp <- rep(kof[kmid], n)
 
   ## Claude Sonnet 5 2026-09-08
@@ -1195,9 +1198,26 @@ orm.fit <- function(x=NULL, y, cluster=NULL,
     ## fixed-effects-only linear predictor, computed via the exact
     ## same formula used above for the non-clustered case, not
     ## anything gamma-adjusted.
-    lp     <- if(p > 0) matxv(x, kof, kint=kmid) else rep(kof[kmid], n)
+    # Claude Sonnet 5.6 2026-12-27          3 lines
+    # kof also holds tau when yde is present; matxv() would take the LAST p
+    # elements as slopes, so give it intercepts and beta only
+    lp     <- if(p > 0) matxv(x, kof[1 : (k + p)], kint=kmid) else rep(kof[kmid], n)
   } else if(length(mre))
     stop('mre requires cluster to also be specified')
+
+  # Claude Sonnet 5.6 2026-12-27          12 lines
+  # Undo scaling only now, so that a random-effects fit starts from and
+  # returns coefficients on the same (scaled) basis as x
+  if(p > 0 && scale) {
+    betas               <- kof[(k + 1) : (k + p)]
+    kof[1 : k]          <- kof[1 : k] - sum(betas * xbar / xsd)
+    kof[(k + 1) : (k + p)] <- betas / xsd
+    xbar                <- as.vector(xbar)
+    names(xbar)         <- xname[seq_len(p)]
+    xsd                 <- as.vector(xsd)
+    names(xsd)          <- xname[seq_len(p)]
+    info$scale          <- list(mean=xbar, sd=xsd)
+  }
 
   # Add second derivative of penalty function if needed, on the original scale
   # Claude Sonnet 5 2026-11-17          2 lines
@@ -1271,12 +1291,19 @@ orm.fit <- function(x=NULL, y, cluster=NULL,
     r2     <- r2 / r2.max
     r2m    <- R2Measures(model.lr, model.df, Nw, ess)
     if(k > 1L) attr(lp, 'intercepts') <- kmid
-    g  <- GiniMd(lp)
+    # Claude Sonnet 5.6 2026-12-27          8 lines
+    # lpi is the linear predictor used for the indexes g, gr, pdm, rho, Dxy.
+    # With yde it adds the Y-dependent terms at the middle intercept kmid
+    # (row kmid + 1 of ytransmat; row 1 is the baseline Y level), so the indexes
+    # do not depend on where ytrans is zero.  lp (stored in the fit) is unchanged.
+    lpi <- if(qyde == 0) lp else
+      lp + drop(Z %*% (matrix(kof[k + p + seq_len(qm)], qyde) %*% ytransmat[kmid + 1L, ]))
+    g  <- GiniMd(lpi)
     ## compute average |difference| between 0.5 and the condition
     ## probability of being >= marginal median
     cump <- eval(fam[1])
-    pdm <- mean(abs(cump(lp) - 0.5))
-    rho <- if(anycens) NA else if(p == 0 || diff(range(lp)) == 0e0) 0e0 else cor(rank(lp), rank(y))
+    pdm <- mean(abs(cump(lpi) - 0.5))
+    rho <- if(anycens) NA else if(p == 0 || diff(range(lpi)) == 0e0) 0e0 else cor(rank(lpi), rank(y))
     ## Somewhat faster:
     ## rho <- .Fortran('rcorr', cbind(lp, y), as.integer(n), 2L, 2L, r=double(4),
     ##                 integer(4), double(n), double(n), double(n), double(n),
@@ -1284,7 +1311,7 @@ orm.fit <- function(x=NULL, y, cluster=NULL,
 
     cindex <- NA
     if(! anycens || (Ncens1['left'] == 0 && Ncens1['interval'] == 0))
-      cindex <- suppressWarnings(concordancefit(if(anycens) Ocens2Surv(Y) else y, lp)$concordance)
+      cindex <- suppressWarnings(concordancefit(if(anycens) Ocens2Surv(Y) else y, lpi)$concordance)
     Dxy    <- 2 * (cindex - .5)
 
     stats <- c(n, ess, length(numy), mediany, z$dmax, model.lr, model.df,
@@ -1531,7 +1558,11 @@ ormfit <-
 if(getOption('debug', FALSE)) try <- function(x) x
 
 n <- length(y)
-p <- length(initial) - k
+# Claude Sonnet 5.6 2026-12-27          4 lines
+# p comes from x, not length(initial) - k: initial also holds tau when a
+# yde fit is restarted from its own coefficients (penalized orm, bootcov),
+# which counted tau twice and caused a dimnames error in infoMxop()
+p <- if(missing(x) || ! length(x)) 0L else NCOL(x)
 
 if(k > 1 && any(diff(initial[1:k]) >= 0))
   stop('initial values for intercepts are not in descending order')

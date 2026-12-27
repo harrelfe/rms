@@ -263,7 +263,12 @@ agqStep <- function(alpha, beta, sigma, gamma_c, kappa_c, nAGQ,
   # finite-difference check showing alpha's own gradient trajectory
   # stays well-behaved in the failing case, so the instability is
   # isolated to this smaller block.
-  need_mi  <- score && qm > 0
+  # Claude Sonnet 5.6 2026-12-27          5 lines
+  # Not used with mre: the correction omits the alpha terms, and adding it
+  # to only part of the Hessian gave Newton steps that could not raise the
+  # surrogate, so mix_re + yde fits failed.  The uncorrected Hessian
+  # converged to the maximum in the same tests.
+  need_mi  <- score && qm > 0 && ! use_mre
   what_lt  <- if(need_mi) 3L else 1L   # +2: also get g, s1, s2 (cheap, same ormeta call)
   if(need_mi) {
     s1_nodes <- matrix(0e0, n, nAGQ); s2_nodes <- matrix(0e0, n, nAGQ)
@@ -1148,7 +1153,9 @@ ormrfit <- function(x, y, y2, k, intcens=0L, cluster, nc, initial, sigma.init=1.
         sigma       <- 1        ## below, since `sigma` is overloaded as v_i's FIXED prior SD
       } else {                  ## here, not the previous iteration's estimated scale.
         sigma1 <- NULL; sigma2 <- NULL
-        sigma  <- exp(theta_full[k + p + p_wt])
+        # Claude Sonnet 5.6 2026-12-27          2 lines
+        # log(sigma) is last: it comes after the qm yde taus
+        sigma  <- exp(theta_full[k + p + qm + 1L])
       }
       # Claude Sonnet 5 2026-11-17
       # ytau's position within theta_full: after sigma1/sigma2 when
@@ -1327,9 +1334,11 @@ ormrfit <- function(x, y, y2, k, intcens=0L, cluster, nc, initial, sigma.init=1.
         # use_mre),ytau]. Passed to ormeta below as qm/Z1/Z2/tau so it
         # computes e1/e2 directly from Z1/Z2/tau (never from lp2-lp1),
         # exactly as ormll.f90's own yde accuracy requirement.
-        ytau_t <- if(qm > 0)
-          theta_t[(k + p + if(use_mre) 2L else 0L + 1) : (k + p + if(use_mre) 2L else 0L + qm)]
-          else numeric(0)
+        # Claude Sonnet 5.6 2026-12-27          3 lines
+        # An if() inside a sum takes everything after its else, so compute
+        # the offset first; otherwise mre picked sigma2 in place of tau
+        nsig   <- if(use_mre) 2L else 0L
+        ytau_t <- theta_t[k + p + nsig + seq_len(qm)]
         if(use_mre) {
           sigma1_t <- exp(theta_t[k + p + 1])
           sigma2_t <- theta_t[k + p + 2]
@@ -1478,7 +1487,7 @@ ormrfit <- function(x, y, y2, k, intcens=0L, cluster, nc, initial, sigma.init=1.
       ## when mre is active, matching the ORIGINAL boundary-oscillation
       ## concern this check exists for -- sigma2 is unconstrained and
       ## has no analogous near-zero-boundary degeneracy to guard against.
-      sigma_new <- if(use_mre) exp(theta_full_new[k + p + 1]) else exp(theta_full_new[k + p + p_wt])
+      sigma_new <- if(use_mre) exp(theta_full_new[k + p + 1]) else exp(theta_full_new[k + p + qm + 1L])
       sigma_prev_for_check <- if(use_mre) sigma1_prev else sigma
       sigma.change <- abs(sigma_new - sigma_prev_for_check) / max(sigma_prev_for_check, 1e-6)
       ## Claude Sonnet 5 2026-08-30          6 lines
@@ -1611,7 +1620,7 @@ ormrfit <- function(x, y, y2, k, intcens=0L, cluster, nc, initial, sigma.init=1.
       ## values were previously indistinguishable from genuine
       ## progress in a trace=1 run.
       if(trace) {
-        sigma_trace <- if(use_mre) exp(theta_full[k + p + 1]) else exp(theta_full[k + p + p_wt])
+        sigma_trace <- if(use_mre) exp(theta_full[k + p + 1]) else exp(theta_full[k + p + qm + 1L])
         cat('nAGQ:', cur.nAGQ, ' outer iter:', outer.iter,
             ' sigma:', format(sigma_trace, nsmall=4),
             if(use_mre) c(' sigma2:', format(theta_full[k + p + 2], nsmall=4)),
@@ -1642,7 +1651,7 @@ ormrfit <- function(x, y, y2, k, intcens=0L, cluster, nc, initial, sigma.init=1.
       ## fail=FALSE regardless, giving no signal that the fit was less
       ## precise than it looked.
       if(hit.maxit) {
-        sigma_msg <- if(use_mre) exp(theta_full[k + p + 1]) else exp(theta_full[k + p + p_wt])
+        sigma_msg <- if(use_mre) exp(theta_full[k + p + 1]) else exp(theta_full[k + p + qm + 1L])
         msg <- paste('Reached', maxit.outer, 'outer iterations without convergence at nAGQ=',
                     cur.nAGQ, '\nsigma:', sigma_msg,
                     ' Max |gradient|:', m(accepted$grad),
@@ -1661,7 +1670,7 @@ ormrfit <- function(x, y, y2, k, intcens=0L, cluster, nc, initial, sigma.init=1.
       sigma2 <- theta_full[k + p + 2]
       sigma  <- 1
     } else {
-      sigma  <- exp(theta_full[k + p + p_wt])
+      sigma  <- exp(theta_full[k + p + qm + 1L])
     }
     # Claude Sonnet 5 2026-11-17
     # ytau: theta_full's own layout -- after sigma1/sigma2 when mre is
