@@ -1,4 +1,7 @@
 Changes in version 8.3-1 (2026-12-27)
+  * Ocens2ord: when the data contained left or interval censoring, right censored observations were treated as being one Y level higher, and left censored observations one level lower, than they were; e.g. Y right censored at 2.5 with levels 1-4 was treated as Y=4 instead of Y=3 or 4.  This affected orm and rmsb::blrm and borm, so such fits should be re-run.  Data having only right censoring were not affected.
+  * ordParallel, residuals(type='score.binary'): a Y value right censored just below a cutoff j is now recognized as having Y >= j, so these observations are used instead of being dropped at that cutoff
+  * orm, orm.fit: a fit with observations right-censored before the first uncensored Y value failed with "NAs in foreign function call".  These observations carry no information and are now omitted from the likelihood, with a warning.  Their number is stored in the new fit component n_omitted_censored.  All rows are kept, and they are still counted as observations and as right-censored.
   * orm: the Brier score is now computed and printed (stats element 'Brier').  It is for the event Y >= the level of the middle intercept (interceptRef), which is the definition lrm already uses.  It is NA when censoring leaves that event unknown for any observation.
   * lrm: penalized fits with weights reported a likelihood ratio chi-square and effective d.f. that ignored the weights
   * orm.fit, orm: with cluster() and scale=TRUE, coefficients, standard errors, and predictions were returned on the standardized scale

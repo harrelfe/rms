@@ -347,6 +347,20 @@ contains
     has2     = present(e2)
 
     do i = 1, n
+      ! Claude Sonnet 5.6 2026-12-27          12 lines
+      if(ia(i) == 0_int32) then      ! omitted observation: d = 1, no derivatives
+        d(i) = 1.0_dp
+        if(what < 2) cycle
+        s1(i) = 0.0_dp ; s2(i) = 0.0_dp
+        if(what < 3) cycle
+        hee(i) = 0.0_dp
+        if(present(h11)) then
+          h11(i) = 0.0_dp ; h22(i) = 0.0_dp ; h12(i) = 0.0_dp
+          h1e(i) = 0.0_dp ; h2e(i) = 0.0_dp
+        end if
+        cycle
+      end if
+
       w  = wt(i)
       x1  = alpha(ia(i)) + lp(i)
       e1i = 0.0_dp

@@ -81,7 +81,7 @@ Ocens <- function(a, b = a) {
 ##' @param nponly set to `TRUE` to return a list containing the survival curve estimates before interval consolidation
 ##' @param cons set to `'none'` to not consolidate intervals carrying no estimable probability; this will likely cause a lot of trouble with zero cell probabilities during maximum likelihood estimation.  The default `'intervals'` consolidates interval definitions and observation mappings without changing the data.  `cons='data'` is deprecated: it changes the raw data values to make observed intervals wider, in an iterative manner until no more consecutive tied survival estimates remain, and requires the `icenReg` package.
 ##' @param verbose set to `TRUE` to print information messages.  Set `verbose` to a number greater than 1 to get more information printed, such as the estimated survival curve at each stage of consolidation.
-##' @return a 2-column integer matrix of class `"Ocens"` with an attribute `levels` (ordered), and if there are zero-width intervals arising from censoring, an attribute `upper` with the vector of upper limits.  Left-censored values are coded as `-Inf` in the first column of the returned matrix, and right-censored values as `Inf`.  When the original variables were `factor`s, these are factor levels, otherwise are numerically or alphabetically sorted distinct (over `a` and `b` combined) values.  When the variables are not factors and are numeric, other attributes `median`, `ranges`, `label`, and `npsurv` are also returned.  `median` is the median of the uncensored values on the original scale.  `ranges` is a 3-element list, each element a 2-vector range.  The element named `y` is the range of original data values before adjustments.  The `u` element is a 2-vector range of uncensored values before adjustment, and the `c` element contains the lowest left censoring point and highest right-censored point.  Getting back to the main returned variables, `label` is the `label` attribute from the first of `a, b` having a label.  `npsurv` is the nonparametric estimate of the survival curve (with elements `time` and `surv`) after any interval consolidation.  If the argument `nponly=TRUE` was given, this `npsurv` list before consolidation is returned and no other calculations are done.  When the variables are factor or character, the median of the integer versions of variables for uncensored observations is returned as attribute `mid`.  A final attribute `freq` is the vector of frequencies of occurrences of all values.  `freq` aligns with `levels`.  A `units` attribute is also included.  There are two 3-vectors `Ncens1` and `Ncens2`, the first containing the original number of left, right, and interval-censored observations and the second containing the frequencies after coding.  For example, observations that are right-censored at or beyond the highest uncensored value are coded as uncensored at a new highest level to get the correct likelihood component in `orm.fit`.  When only right censoring is present and there are censored observations at or beyond the highest uncensored point, an attribute `tail` is included: a list with elements `type` (currently `'right'`), `index` (the position in `levels` of the added category), `value` (the numeric value of the added category, on the original scale), `tied` (`TRUE` if the smallest such censoring value was tied with the highest uncensored value, in which case `value` is one grid unit above the censoring value), and `range` (a 2-vector containing the lowest and highest censored values at or beyond the last uncensored value, on the original scale).  For backward compatibility a deprecated attribute `rt_cens_beyond` is also returned in that case, a list with elements `newlevel` (same as `tail$value`) and `range` (same as `tail$range`).
+##' @return a 2-column integer matrix of class `"Ocens"` with an attribute `levels` (ordered), and if there are zero-width intervals arising from censoring, an attribute `upper` with the vector of upper limits.  Left-censored values are coded as `-Inf` in the first column of the returned matrix, and right-censored values as `Inf`.  The finite code of a censored value is exclusive: `(a, Inf)` means Y is above level number `a` and `(-Inf, b)` means Y is below level number `b`.  Interval-censored codes are inclusive.  An observation whose interval includes every level carries no information and is returned as `(NA, Inf)`.  When the original variables were `factor`s, these are factor levels, otherwise are numerically or alphabetically sorted distinct (over `a` and `b` combined) values.  When the variables are not factors and are numeric, other attributes `median`, `ranges`, `label`, and `npsurv` are also returned.  `median` is the median of the uncensored values on the original scale.  `ranges` is a 3-element list, each element a 2-vector range.  The element named `y` is the range of original data values before adjustments.  The `u` element is a 2-vector range of uncensored values before adjustment, and the `c` element contains the lowest left censoring point and highest right-censored point.  Getting back to the main returned variables, `label` is the `label` attribute from the first of `a, b` having a label.  `npsurv` is the nonparametric estimate of the survival curve (with elements `time` and `surv`) after any interval consolidation.  If the argument `nponly=TRUE` was given, this `npsurv` list before consolidation is returned and no other calculations are done.  When the variables are factor or character, the median of the integer versions of variables for uncensored observations is returned as attribute `mid`.  A final attribute `freq` is the vector of frequencies of occurrences of all values.  `freq` aligns with `levels`.  A `units` attribute is also included.  There are two 3-vectors `Ncens1` and `Ncens2`, the first containing the original number of left, right, and interval-censored observations and the second containing the frequencies after coding.  For example, observations that are right-censored at or beyond the highest uncensored value are coded as uncensored at a new highest level to get the correct likelihood component in `orm.fit`.  When only right censoring is present and there are censored observations at or beyond the highest uncensored point, an attribute `tail` is included: a list with elements `type` (currently `'right'`), `index` (the position in `levels` of the added category), `value` (the numeric value of the added category, on the original scale), `tied` (`TRUE` if the smallest such censoring value was tied with the highest uncensored value, in which case `value` is one grid unit above the censoring value), and `range` (a 2-vector containing the lowest and highest censored values at or beyond the last uncensored value, on the original scale).  For backward compatibility a deprecated attribute `rt_cens_beyond` is also returned in that case, a list with elements `newlevel` (same as `tail$value`) and `range` (same as `tail$range`).
 ##'
 ##' @author Frank Harrell
 ##' @export
@@ -336,6 +336,23 @@ Ocens2ord <- function(y, precision = 7, maxit = 10, nponly = FALSE,
         interval = sum(is.finite(ai) & is.finite(bi) & (ai < bi))
       )
     }
+
+    # Claude Sonnet 5.6 2026-12-27   16 lines
+    # ai and bi are the first and last levels contained in each observation.
+    # Censored observations are returned in the coding used by the right-censoring
+    # only path above and by ormidx: (a, Inf) means Y > level a, and (-Inf, b)
+    # means Y < level b.  Without this shift, one level was lost from each
+    # left and right censored observation.  Observations containing every level
+    # carry no information and are returned as (NA, Inf).
+    m  <- length(L)
+    lc <- is.infinite(ai)
+    rc <- is.infinite(bi)
+    ai[rc] <- ai[rc] - 1L
+    bi[lc] <- bi[lc] + 1L
+    noinfo <- (rc & ai == 0L) | (lc & bi == m + 1L) |
+              (! lc & ! rc & ai == 1L & bi == m & m > 1L)
+    ai[noinfo] <- NA
+    bi[noinfo] <- Inf
 
     A[notna] <- ai
     B[notna] <- bi
@@ -732,7 +749,9 @@ Ocens2Surv <- function(Y) {
   y2 <- Y[, 2]
 
   su <- survival::Surv
-  if (all(y == y2)) {
+  # Claude Sonnet 5.6 2026-12-27   2 lines
+  # y is NA for observations Ocens2ord found to carry no information
+  if (all(y == y2, na.rm = TRUE)) {
     return(su(y))
   } # no censoring
   i <- which(is.finite(y) & is.finite(y2))
@@ -837,8 +856,8 @@ extractCodedOcens <- function(x, what = 1, ivalues = FALSE, intcens = c("mid", "
 # Left censoring
 #   Y >= j can be determined if b <= j
 #   FALSE in this case
-# Right censoring
-#   Y >= j can be determined if a >= j
+# Right censoring (means Y > a)
+#   Y >= j can be determined if a >= j - 1
 #   TRUE in this case
 # Interval censoring
 #   Y >= j can be determined if a >= j | b < j
@@ -852,7 +871,8 @@ geqOcens <- function(a, b, ctype, j) {
   i <- ctype == 3
   z[u] <- a[u] >= j
   z[l & b <= j] <- FALSE
-  z[r & a >= j] <- TRUE
+  # Claude Sonnet 5.6 2026-12-27   1 line
+  z[r & a >= j - 1] <- TRUE   # Y > a implies Y >= a + 1
   z[i & a >= j] <- TRUE
   z[i & b < j] <- FALSE
   z

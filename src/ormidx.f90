@@ -12,7 +12,8 @@ subroutine ormidx(n, k, y, y2, ia, ia2, sgn, ib, nb, salloc)
 ! y      : integer outcome vector, values 0:k, or -1 for left censored
 ! y2     : y2 = k+1 for right censored; y=y2 => uncensored;
 !          0 <= y < y2 <= k for interval-censored
-! ia     : returned intercept index for the "p1" probability component
+! ia     : returned intercept index for the "p1" probability component;
+!          0 if y = -1 and y2 = k+1 (observation omitted from likelihood)
 ! ia2    : returned intercept index for "p2" (0 if none)
 ! sgn    : returned +1 if p1 enters as F(), -1 if as 1-F()
 ! ib     : returned observation numbers having a p2 component;
@@ -65,7 +66,12 @@ subroutine ormidx(n, k, y, y2, ia, ia2, sgn, ib, nb, salloc)
   do i = 1, n
     a  = y (i)
     b  = y2(i)
-    if(a == b) then       ! uncensored
+    ! Claude Sonnet 5.6 2026-12-27          3 lines
+    ! a = -1, b = k+1: censored on both sides, so no information.  ia = 0
+    ! tells ormatoms, ormll to leave the observation out of the likelihood
+    if(a == -1_int32 .and. b > k) then
+      ia(i) = 0
+    else if(a == b) then       ! uncensored
       if(a == 0) then
         ia(i)  = 1        ! alpha(1)
         sgn(i) = -1_dp

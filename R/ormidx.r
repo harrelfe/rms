@@ -15,6 +15,8 @@
 ##' * `y == -1`: left censored, with upper bound `y2`
 ##' * `y2 == k + 1`: right censored, with lower bound `y`
 ##' * `0 <= y < y2 <= k`: interval censored
+##' * `y == -1` and `y2 == k + 1`: censored on both sides (no information);
+##'   `ia` is returned as 0 and the observation is to be left out of the likelihood
 ##'
 ##' The contribution of observation `i` to the likelihood is
 ##' `p1 - p2` where `p1 = F(alpha[ia[i]] + Xb)` if `sgn[i] == 1` or

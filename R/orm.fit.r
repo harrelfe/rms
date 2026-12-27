@@ -483,6 +483,10 @@
 #'   when `cluster` is given, `maxit.outer>1`)
 #' - `coefficients`: estimated parameters (intercepts then slopes)
 #' - `family`, `famfunctions`: see [orm()]
+#' - `n_omitted_censored`: number of observations omitted from the likelihood
+#'   because their censoring intervals include every `Y` level, e.g. they are
+#'   right-censored before the first uncensored value, and so carry no information.  A warning is issued when this is positive.  The
+#'   observations are still counted in `Obs` and `Ncens1`.
 #' - `deviance`: named vector of `-2` log likelihoods, in the order
 #'   computed. Element names, in order (present or absent according to
 #'   which of censoring/an offset/covariates/clustering actually
@@ -726,6 +730,8 @@ orm.fit <- function(x=NULL, y, cluster=NULL,
   yupper  <- NULL
   npsurv  <- NULL
   ctype   <- integer(n)
+  # Claude Sonnet 5.6 2026-12-27   1 line
+  n_omitted_censored <- 0L
 
   if(isOcens) {
     Y       <- y                # save original values before Ocens2ord
@@ -752,6 +758,21 @@ orm.fit <- function(x=NULL, y, cluster=NULL,
     # Ocens uses -Inf and Inf for left and right censoring; later we transform to integer codes -1, k+1
     y2[ctype == 2] <- k + 1
     y [ctype == 1] <- -1
+    # Claude Sonnet 5.6 2026-12-27   12 lines
+    # Ocens2ord sets y to NA for observations whose censoring interval contains
+    # every Y level, e.g., right-censored before the first uncensored value.
+    # Their likelihood contribution is 1 so they carry no information.
+    # y = -1, y2 = k+1 makes ormidx return ia = 0, which omits them from the
+    # likelihood while keeping all rows
+    omit <- is.na(y) & ctype == 2
+    n_omitted_censored <- sum(omit)
+    if(n_omitted_censored) {
+      y [omit] <- -1
+      y2[omit] <- k + 1
+      warning(n_omitted_censored, ' of ', length(y), ' observations were omitted from the likelihood ',
+              'because their censoring intervals include every Y level, e.g. they are right-censored ',
+              'before the first uncensored value, and so carry no information')
+    }
     numy    <- a$freq
     mediany <- a$median
     kmid    <- which.min(abs(ylevels[-1] - mediany))
@@ -1346,6 +1367,8 @@ orm.fit <- function(x=NULL, y, cluster=NULL,
                   units             = uni,
                   Ncens1            = if(isOcens) Ncens1,
                   Ncens2            = if(isOcens) Ncens2,
+                  # Claude Sonnet 5.6 2026-12-27   1 line
+                  n_omitted_censored = n_omitted_censored,
                   # n.risk          = if(any(ctype > 0)) n.risk,
                   ranges            = ranges,             # ranges attribute from Ocens or computed above
                   # Claude Sonnet 5 High 2026-07-10          2 lines

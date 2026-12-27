@@ -202,7 +202,8 @@ subroutine ormll(n, k, p, qm,  &
   if(debug > 0) then
     call intpr('ia',           2, ia,          size(ia))
     call intpr('ia2',          3, ia2,         size(ia2))
-    call dblepr('alpha(ia)',   9, alpha(ia),   size(ia))
+    ! Claude Sonnet 5.6 2026-12-27          1 line
+    call dblepr('alpha(ia)',   9, alpha(pack(ia, ia > 0)), count(ia > 0))
     call dblepr('sgn',         3, sgn,         size(sgn))
     call dblepr('lp',          2, lp,          size(lp))
   end if
@@ -262,6 +263,8 @@ subroutine ormll(n, k, p, qm,  &
   end if
 
   do i = 1, n
+    ! Claude Sonnet 5.6 2026-12-27          1 line
+    if(ia(i) == 0) cycle   ! omitted observation
     j    = ia(i)    ! subscript of applicable alpha
     j2   = ia2(i)   ! subscript of second alpha, 0 if not there
     u(j) = u(j) + s1(i)
@@ -408,6 +411,8 @@ subroutine ormll(n, k, p, qm,  &
   ! (the penalty, -penmat, is added to hb at the end when penhess > 0.)
 
   do i = 1, n
+    ! Claude Sonnet 5.6 2026-12-27          1 line
+    if(ia(i) == 0) cycle   ! omitted observation
     j  = ia(i)     ! intercept involved in p1
     j2 = ia2(i)    ! intercept involved in p2 (0 if not there)
     ! Intercept-only part of hessian, starting with the no-interval-censored case

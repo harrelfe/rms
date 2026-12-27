@@ -717,7 +717,9 @@ sparseMissingInfo <- function(alpha, beta, sigma, gamma_c, kappa_c, base_lp,
   for(j in 1 : nc) {
     obs    <- obs_by_cluster[[j]]
     iao    <- ia[obs]; ia2o <- ia2[obs]
-    active <- sort(unique(c(iao, ia2o[ia2o > 0])))
+    # Claude Sonnet 5.6 2026-12-27          2 lines
+    # ia = 0 marks observations omitted from the likelihood
+    active <- sort(unique(c(iao[iao > 0], ia2o[ia2o > 0])))
     na     <- length(active)
     dimj   <- na + ptot
 
