@@ -622,14 +622,19 @@ Quantile.orm <- function(object, codes=FALSE, ...)
         ws <- c(0, (cp[j, -ns-1] - cp[j, 1]) / (cp[j, ns] - cp[j, 1]), 1)
         m.yvals[j,] <- (1 - ws) * c(values[1], values) + ws * c(values, values[ns + 1])
       }
+      # Claude Sonnet 5.6 High 2026-12-28          5 lines
+      # approx() would drop NA points and interpolate between the two ends
       z  <- sapply(1:nrow(lb),
-                   function(i) approx(c(1, cp[i,]), m.yvals[i,],
-                                      xout = cumprob(inverse(1 - q)), rule = 2)$y)
+                   function(i) if(anyNA(cp[i,])) rep(NA_real_, length(q)) else
+                     approx(c(1, cp[i,]), m.yvals[i,],
+                            xout = cumprob(inverse(1 - q)), rule = 2)$y)
     }
     if(method == 'discrete'){
       m.cdf <- cbind(1 - cumprob(lb), 1)
       id <- apply(m.cdf, 1, FUN=function(x) {min(which(x >= q))[1]})
       z <- values[id]
+      # Claude Sonnet 5.6 High 2026-12-28          1 lines
+      z[is.na(rowSums(m.cdf))] <- NA
     }
     names(z) <- names(lp)
     if(conf.int) {
@@ -664,6 +669,10 @@ Quantile.orm <- function(object, codes=FALSE, ...)
         id <- apply(cbind(ci.ub, 1), 1, FUN=function(x) {min(which(x >= q))[1]})
         z.lb <- values[id]
       }
+      # Claude Sonnet 5.6 High 2026-12-28          3 lines
+      miss <- is.na(rowSums(ci.lb) + rowSums(ci.ub))
+      z.lb[miss] <- NA
+      z.ub[miss] <- NA
       attr(z, 'limits') <- list(lower = z.lb,
                                 upper = z.ub)
     }

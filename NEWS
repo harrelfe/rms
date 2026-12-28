@@ -1,4 +1,5 @@
-Changes in version 8.3-1 (2026-12-27)
+Changes in version 8.3-1 (2026-12-28)
+  * Quantile.orm: a missing linear predictor now gives NA.  Previously a number interpolated between the lowest and highest Y values (method='interpolated') or the highest Y value (method='discrete') was returned.
   * print methods: a column of statistics with nothing left to show is now omitted instead of causing an 'argument is of length zero' error.
   * psm, validate.psm: Dxy is no longer computed for left censored data (it was already omitted for interval censoring).
   * reListclean: infinite values are now dropped from model statistics printouts, as NA and NaN already were

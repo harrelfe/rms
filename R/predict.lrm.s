@@ -486,12 +486,16 @@ ormYdeFittedMean <- function(object, X, Z, type, codes=FALSE, se.fit=FALSE,
       m.yvals[j, ] <- (1 - ws) * c(values[1], values) + ws * c(values, values[ns + 1])
     }
     if(method == 'interpolated')
-      z <- sapply(1 : n, function(i) approx(c(1, cp[i, ]), m.yvals[i, ],
-                                             xout = cumprob(inverse(1 - q)), rule = 2)$y)
+      # Claude Sonnet 5.6 High 2026-12-28          3 lines
+      z <- sapply(1 : n, function(i) if(anyNA(cp[i, ])) rep(NA_real_, length(q)) else
+                    approx(c(1, cp[i, ]), m.yvals[i, ],
+                           xout = cumprob(inverse(1 - q)), rule = 2)$y)
     if(method == 'discrete') {
       m.cdf <- cbind(1 - P, 1)
       id <- apply(m.cdf, 1, FUN = function(x) {min(which(x >= q))[1]})
       z <- values[id]
+      # Claude Sonnet 5.6 High 2026-12-28          1 lines
+      z[is.na(rowSums(m.cdf))] <- NA
     }
     names(z) <- rnam
     # Claude Sonnet 5 2026-11-25
@@ -527,6 +531,10 @@ ormYdeFittedMean <- function(object, X, Z, type, codes=FALSE, se.fit=FALSE,
       id <- apply(cbind(ci.ub, 1), 1, FUN = function(x) {min(which(x >= q))[1]})
       z.lb <- values[id]
     }
+    # Claude Sonnet 5.6 High 2026-12-28          3 lines
+    miss <- is.na(rowSums(ci.lb) + rowSums(ci.ub))
+    z.lb[miss] <- NA
+    z.ub[miss] <- NA
     names(z.lb) <- names(z.ub) <- rnam
     return(list(quantile = z, lower = z.lb, upper = z.ub))
   }
