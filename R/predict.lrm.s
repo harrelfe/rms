@@ -332,6 +332,48 @@ ormPredictYde <- function(object, ..., type, kint=NULL, ycut=NULL, se.fit=FALSE,
        lower = lp - zcrit * se, upper = lp + zcrit * se)
 }
 
+##' Monotone Rearrangement of Exceedance Probabilities Before Quantile Estimation
+##'
+##' With y-dependent effects `Prob(Y>=y|X)` can increase with `y`.  Sorting
+##' the probabilities into decreasing order (Chernozhukov, Fernandez-Val, and
+##' Galichon, 2010) makes quantiles well defined and leaves monotonic curves
+##' unchanged.  `yqMonoWarn()` issues one warning about curves whose total
+##' increase exceeds `getOption('rms.nonmono.tol', 0.01)`.
+##' @param P matrix with one distribution per row, `Prob(Y>=y)` in columns
+##' @param rise total increase for each distribution
+##' @param unit what a row is, for the warning message
+##' @noRd
+# Claude Sonnet 5.6 High 2026-12-28          15 lines
+yqMonoProbs <- function(P) {
+  k    <- ncol(P)
+  rise <- numeric(nrow(P))
+  if(k > 1) {
+    d <- P[, -1, drop=FALSE] - P[, -k, drop=FALSE]
+    d[d < 0] <- 0
+    rise <- rowSums(d)
+    i <- which(rise > 0)
+    if(length(i)) {
+      Q      <- P[i, , drop=FALSE]
+      P[i, ] <- matrix(Q[order(row(Q), -Q)], length(i), k, byrow=TRUE)
+    }
+  }
+  list(P=P, rise=rise)
+}
+
+# Claude Sonnet 5.6 High 2026-12-28          12 lines
+yqMonoWarn <- function(rise, unit) {
+  tol  <- getOption('rms.nonmono.tol', 0.01)
+  rise <- rise[! is.na(rise)]
+  big  <- rise[rise > tol]
+  if(length(big))
+    warning(sprintf(paste0('Prob(Y>=y) increased with y (negative cell probabilities) by a total of more than %g in ',
+                           '%d of %d %s (%.1f%%); median total increase %.3g, maximum %.3g. ',
+                           'Quantiles were computed after sorting the probabilities into decreasing order.'),
+                    tol, length(big), length(rise), unit, 100 * length(big) / length(rise),
+                    median(big), max(big)), call.=FALSE)
+  invisible()
+}
+
 ##' Fitted/Mean Values for a Y-Dependent-Effect `orm()` Fit
 ##'
 ##' Internal helper for [ormPredictYde()]: implements `type='fitted'`,
@@ -469,7 +511,9 @@ ormYdeFittedMean <- function(object, X, Z, type, codes=FALSE, se.fit=FALSE,
     # appended fresh inside the loop over cutpoints.
     ZTau    <- W %*% t(ytransmat[-1, , drop = FALSE])
     lp_full <- sweep(ZTau, 2, alpha, '+') + Xbeta       # n x k
-    P       <- cumprob(lp_full)
+# Claude Sonnet 5.6 High 2026-12-28          2 lines
+    mp      <- yqMonoProbs(cumprob(lp_full))
+    P       <- mp$P
     ns      <- k
     if(codes) values <- 1 : length(ylevels)
     else {
@@ -505,7 +549,11 @@ ormYdeFittedMean <- function(object, X, Z, type, codes=FALSE, se.fit=FALSE,
     # a 3-element list instead of the plain vector that cint=0 implies
     # (confirmed directly: Predict(..., fun='quantile', conf.int=0)
     # crashed downstream on exactly this shape mismatch).
-    if(! length(cint) || ! cint) return(z)
+# Claude Sonnet 5.6 High 2026-12-28          4 lines
+    if(! length(cint) || ! cint) {
+      yqMonoWarn(mp$rise, 'observations')
+      return(z)
+    }
 
     idx   <- (k + 1) : (k + p + qm)         # beta+tau positions, fixed
     lb.se <- matrix(NA, nrow = n, ncol = ns)
@@ -517,8 +565,9 @@ ormYdeFittedMean <- function(object, X, Z, type, codes=FALSE, se.fit=FALSE,
       lb.se[, j] <- sqrt(Matrix::diag(dlb.dtheta %*% v.j))
     }
     w     <- qnorm((1 + cint) / 2)
-    ci.ub <- 1 - cumprob(lp_full - w * lb.se)
-    ci.lb <- 1 - cumprob(lp_full + w * lb.se)
+# Claude Sonnet 5.6 High 2026-12-28          2 lines
+    ci.ub <- 1 - yqMonoProbs(cumprob(lp_full - w * lb.se))$P
+    ci.lb <- 1 - yqMonoProbs(cumprob(lp_full + w * lb.se))$P
     if(method == 'interpolated') {
       z.ub <- sapply(1 : n, function(i) approx(c(1, 1 - ci.lb[i, ], 0), m.yvals[i, ],
                                                 xout = cumprob(inverse(1 - q)), rule = 2)$y)
@@ -536,6 +585,8 @@ ormYdeFittedMean <- function(object, X, Z, type, codes=FALSE, se.fit=FALSE,
     z.lb[miss] <- NA
     z.ub[miss] <- NA
     names(z.lb) <- names(z.ub) <- rnam
+# Claude Sonnet 5.6 High 2026-12-28          1 lines
+    yqMonoWarn(mp$rise, 'observations')
     return(list(quantile = z, lower = z.lb, upper = z.ub))
   }
 
