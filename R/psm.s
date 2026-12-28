@@ -245,10 +245,11 @@ psm <- function(formula,
   P  <- if(df == 0) NA else 1. - pchisq(logtest, df)
   gindex <- GiniMd(fit$linear.predictors)
   r2m    <- R2Measures(logtest, df, Nn, nnn[2])
-  Dxy    <- if(type %in% c('right', 'left'))
+  # Claude Sonnet 5.6 2026-12-28   1 line
+  Dxy    <- if(type == 'right')
            dxy.cens(fit$linear.predictors, Y)['Dxy']
   else {
-    warn_once('Dxy not computed since right or left censoring not in effect')
+    warn_once('Dxy not computed for left or interval censored data')
     NA
   }
   stats <- c(nnn, logtest, df, P, R2, r2m, Dxy, gindex, exp(gindex))

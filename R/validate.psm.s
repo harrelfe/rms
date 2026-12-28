@@ -10,6 +10,9 @@ validate.psm <-
 
   ##Note: fit$y already has been transformed by the link function by psm
 
+  # Claude Sonnet 5.6 2026-12-28   1 line
+  dxy     <- dxy && attr(fit$y, 'type') == 'right'  # no Dxy for left/interval
+
   dist    <- fit$dist
   scale   <- fit$scale
   parms   <- fit$parms

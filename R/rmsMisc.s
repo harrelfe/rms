@@ -914,8 +914,10 @@ prModFit <- function(x, title, w, digits=4, coefs=TRUE, footer=NULL,
               P        = pn,
               Symmetry = 'Symmetry')
           else
+            # Claude Sonnet 5.6 2026-12-28   1 line (Pmedian; blrm's heading was NA)
             c(Mean     = paste('Mean', betan),
               Median   = paste('Median', betan),
+              Pmedian  = paste('pMedian', betan),
               Mode     = paste('Mode', betan),
               SE       = 'S.E.',
               Lower    = 'Lower',
@@ -1319,6 +1321,15 @@ prStats <- function(labels, w, lang=c('plain', 'latex', 'html', 'typst'),
                   html  = htmlTranslate,
                   typst = typstTranslate,
                   plain = function(x) x )
+  # Claude Sonnet 5.6 2026-12-28   7 lines
+  # Omit columns having no statistics, e.g., when reListclean dropped all of
+  # them.  Such a column has no names, or only the '' digits element.
+  keep <- vapply(w, function(u) any(! names(u) %in% ''), TRUE)
+  if(! all(keep)) {
+    labels <- labels[keep]
+    w      <- w[keep]
+    if(length(widthadj)) widthadj <- widthadj[keep]
+  }
   ## Find maximum width used for each column
   if(debug) {prn(labels); prn(length(labels))}
   p <- length(labels)
@@ -1567,7 +1578,11 @@ for(i in 1:p) {
 reListclean <- function(..., dec=NULL, na.rm=TRUE) {
   d <- list(...)
   if(length(dec)) dec <- rep(dec, length=length(d))
-  g <- if(na.rm) function(x) length(x) > 0 && ! all(is.na(x))
+  # Claude Sonnet 5.6 2026-12-28   4 lines
+  # Drop NA, NaN, and Inf numbers.  Character strings can only be tested for
+  # NA since is.finite() is FALSE for all of them.
+  miss <- function(x) if(is.character(x)) is.na(x) else ! is.finite(x)
+  g <- if(na.rm) function(x) length(x) > 0 && ! all(miss(x))
        else
          function(x) length(x) > 0
   keep <- which(sapply(d, g))
@@ -1581,7 +1596,8 @@ reListclean <- function(..., dec=NULL, na.rm=TRUE) {
   for(u in w) {
     i <- i + 1
     for(j in seq_len(length(u))) {
-      if(is.na(u[j])) next
+      # Claude Sonnet 5.6 2026-12-28   1 line
+      if(if(na.rm) miss(u[j]) else is.na(u[j])) next
       r <- c(r, u[j])
       nm <- c(nm, if(nam[i] != 'namesFrom' & length(u) == 1) nam[i] else {
             if(! length(names(u))) stop('vector element does not have names')
