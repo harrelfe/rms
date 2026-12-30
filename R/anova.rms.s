@@ -173,9 +173,9 @@ anova.rms <- function(object, ..., main.effect=FALSE, tol=.Machine$double.eps,
     }
   }
 
-  ncall <- names(sys.call())[-(1 : 2)]
-  alist <- as.character(sys.call())[-(1 : 2)]
-  if(length(alist) && length(ncall)) alist <- alist[ncall == '']
+  dots <- as.list(substitute(list(...)))[-1L]
+  if(length(names(dots))) dots <- dots[names(dots) == '']
+  alist <- as.character(dots)
   which <- if(length(alist)) {
     jw <- charmatch(alist, name, 0)
     if(any(jw == 0))
