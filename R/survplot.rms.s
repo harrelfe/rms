@@ -3,9 +3,9 @@ survplot <- function(fit, ...) UseMethod("survplot")
 survplot.rms <-
   function(fit, ..., xlim, 
            ylim=if(loglog) c(-5,1.5) else 
-            if(what == "survival" & missing(fun)) c(0,1),
+            if(what %in% c("survival", "cdf") & missing(fun)) c(0,1),
            xlab, ylab, time.inc,
-           what=c("survival", "hazard"),
+           what=c("survival", "hazard", "cdf"),
            type=c("tsiatis", "kaplan-meier"),
            conf.type=c("log","log-log","plain","none"),
            conf.int=FALSE, conf=c("bands","bars"), mylim=NULL,
@@ -21,6 +21,19 @@ survplot.rms <-
 {
 
   what      <- match.arg(what)
+  # Claude Opus 5.5 2026-12-30          entire block
+  # what='cdf' plots P(Y <= y | X) = 1 - S(y), S(y) = P(Y > y | X) being
+  # what survest() returns; the step times are unchanged and the
+  # confidence limits are 1 - upper and 1 - lower survival limits.
+  # loglog and n.risk are ignored for what='cdf'; they must be reset
+  # before ylim (whose default depends on loglog) is evaluated below.
+  cdf <- what == 'cdf'
+  if(cdf) {
+    if(! missing(fun)) stop('fun may not be given with what="cdf"')
+    loglog <- FALSE
+    n.risk <- FALSE
+  }
+  swhat     <- if(cdf) 'survival' else what   # what= for survest()
   polyg     <- ordGridFun(grid=FALSE)$polygon
   ylim      <- ylim  ## before R changes missing(fun)
   type      <- match.arg(type)
@@ -29,14 +42,16 @@ survplot.rms <-
 
   psmfit    <- inherits(fit, 'psm')
 
-  if(ggplot && psmfit) return(survplot.orm(fit, ..., conf.int=conf.int, adj.subtitle=adj.subtitle))
+  # Claude Opus 5.5 2026-12-30          what= added to the next 2 calls
+  if(ggplot && psmfit) return(survplot.orm(fit, ..., what=what, conf.int=conf.int,
+                                           adj.subtitle=adj.subtitle))
   # Claude Opus 5.5 2026-12-18          5 lines
   # rmsb::borm fits store neither maxtime (cph) nor the orm fields the
   # base-graphics code below uses, giving a zero-width time axis and a
   # labcurve() error.  survplot.orm only needs survest(fit, newdata=),
   # which survest.borm provides, with or without yde.
   if(inherits(fit, 'borm'))
-    return(survplot.orm(fit, ..., conf.int=conf.int, adj.subtitle=adj.subtitle))
+    return(survplot.orm(fit, ..., what=what, conf.int=conf.int, adj.subtitle=adj.subtitle))
 
   opar <- par(c('mar', 'xpd'))
   on.exit(par(opar))
@@ -48,7 +63,7 @@ survplot.rms <-
   if(what == "hazard" && ! psmfit)
     stop('what="hazard" may only be used for fits from psm')
   if(what == "hazard" && conf.int > 0) {
-    warning('conf.int may only be used with what="survival"')
+    warning('conf.int may only be used with what="survival" or "cdf"')
     conf.int <- FALSE
   }
   
@@ -100,6 +115,7 @@ survplot.rms <-
     if(loglog) ylab <- "log(-log Survival Probability)"
     else if(use.fun) ylab <- ""
     else if(what == "hazard") ylab <- "Hazard Function"
+    else if(cdf) ylab <- "Cumulative Incidence"
     else ylab <- "Survival Probability"
   }
   if(missing(xlab)) {
@@ -168,11 +184,18 @@ survplot.rms <-
     ay <- if(length(varying)) xadj[[varying]] else ''
     if(covpres) {
       adj <- xadj[i,,drop=FALSE]
-      w <- survest(fit, newdata=adj, fun=fun, what=what,
+      w <- survest(fit, newdata=adj, fun=fun, what=swhat,
                    conf.int=ci, type=type, conf.type=conf.type)
     }
-    else w <- survest(fit, fun=fun, what=what, conf.int=ci,
+    else w <- survest(fit, fun=fun, what=swhat, conf.int=ci,
                       type=type, conf.type=conf.type)
+    # Claude Opus 5.5 2026-12-30          5 lines
+    if(cdf) {
+      w$surv <- 1 - w$surv
+      if(ci > 0) {
+        lo <- w$lower; w$lower <- 1 - w$upper; w$upper <- 1 - lo
+      }
+    }
 
     time <- w$time
     if(logt) time <- logb(time)
@@ -247,7 +270,8 @@ survplot.rms <-
       
       if(pr) {
         zest <- rbind(tim, srv)
-        dimnames(zest) <- list(c("Time", "Survival"), rep("", length(srv)))
+        dimnames(zest) <- list(c("Time", if(cdf) "CDF" else "Survival"),
+                               rep("", length(srv)))
         cat("\nEstimates for ", cl,"\n\n")
         print(zest, digits=3)
       }
@@ -261,12 +285,17 @@ survplot.rms <-
           if(exactci) { # not from cph(surv=T)
             tt <- seq(0,  maxtime, time.inc)
             v <- survest(fit, newdata=adj, times=tt,
-                         what=what, fun=fun,
+                         what=swhat, fun=fun,
                          conf.int=ci, type=type, conf.type=conf.type)
             tt    <- v$time   #may not get predictions at all t
             ss    <- v$surv
             lower <- v$lower
             upper <- v$upper
+            # Claude Opus 5.5 2026-12-30          4 lines
+            if(cdf) {
+              ss <- 1 - ss
+              lo <- lower; lower <- 1 - upper; upper <- 1 - lo
+            }
             if(! length(ylim)) ylim <- cylim(range(ss, na.rm=TRUE))
             if(logt) tt <- logb(ifelse(tt == 0, NA, tt))
           }
@@ -278,6 +307,12 @@ survplot.rms <-
             ss <- fun(ss)
             lower <- fun(cilower(ss, zcrit*se))
             upper <- fun(ciupper(ss, zcrit*se))
+            # Claude Opus 5.5 2026-12-30          5 lines
+            # Limits computed on the survival scale above, then flipped
+            if(cdf) {
+              ss <- 1 - ss
+              lo <- lower; lower <- 1 - upper; upper <- 1 - lo
+            }
             ss[is.infinite(ss)] <- NA
             lower[is.infinite(lower)] <- NA
             upper[is.infinite(upper)] <- NA

@@ -8,7 +8,8 @@
   fit,
   ...,
   xlab,
-  ylab = "Survival Probability",
+  ylab,
+  what = c("survival", "cdf"),
   conf.int = FALSE,
   conf = c("bands", "bars"),
   facet = FALSE,
@@ -25,7 +26,9 @@
 
 \item{xlab}{character string label for x-axis; uses the `plotmath`-style `yplabel` for the `y` variable stored in the fit if `xlab` is absent}
 
-\item{ylab}{y-axis label, defaulting to `"Survival Probability"`}
+\item{ylab}{y-axis label, defaulting to `"Survival Probability"`, or `"Cumulative Incidence"` when `what="cdf"`}
+
+\item{what}{`"survival"` (the default) to plot survival curves \eqn{P(Y > y | X)}, or `"cdf"` to plot one minus them, i.e. the cumulative distribution function \eqn{P(Y \leq y | X)} (cumulative incidence), with confidence limits that are one minus the survival limits}
 
 \item{conf.int}{defaults to `FALSE` (same as specifying `0`); specify a positive value less than 1 to get two-sided confidence intervals utilizing approximate normality of linear predictors}
 

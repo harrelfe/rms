@@ -1,4 +1,5 @@
 Changes in version 8.3-1 (2026-12-28)
+  * survplot.rms, survplot.orm: new value what='cdf' plots one minus the survival curves, i.e. P(Y <= y | X) (cumulative incidence), with confidence bands or bars equal to one minus the survival limits; default y-axis label 'Cumulative Incidence'.  loglog and n.risk are ignored and fun may not be given with what='cdf'.  survplot.rms now passes what= to survplot.orm for rmsb::borm fits and psm fits with ggplot=TRUE; previously what= was silently ignored for these fits.  survplot.orm's ylab default now depends on what
 * Quantiles for orm fits with y-dependent effects: Prob(Y>=y) is first sorted into decreasing order, since it can increase with y. A warning reports how often and by how much (threshold options(rms.nonmono.tol=0.01)).
 * Quantile.orm: a missing linear predictor now gives NA.  Previously a number interpolated between the lowest and highest Y values (method='interpolated') or the highest Y value (method='discrete') was returned.
   * print methods: a column of statistics with nothing left to show is now omitted instead of causing an 'argument is of length zero' error.

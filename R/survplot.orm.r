@@ -5,7 +5,8 @@
 #' @param fit a fit produced by [orm()]; also works for [psm()] fits
 #' @param ... list of factors with names used in model. The first factor listed is the factor used to determine different survival curves.  Any other factors are used to specify single constants to be adjusted to, when defaults given to fitting routine (through `limits`) are not used.  The value given to factors is the original coding of data given to fit, except that for categorical factors the text string levels may be specified.  The form of values given to the first factor are none (omit the equal sign to use default range or list of all values if variable is discrete), `"text"` if factor is categorical, `c(value1, value2, \dots)`, or a function which returns a vector, such as `seq(low,high,by=increment)`.  Only the first factor may have the values omitted.  In this case the `Low effect`, `Adjust to`, and `High effect` values will be used from `datadist` if the variable is continuous.  For variables not defined to `datadist`, you must specify non-missing constant settings (or a vector of settings for the one displayed variable).
 #' @param xlab character string label for x-axis; uses the `plotmath`-style `yplabel` for the `y` variable stored in the fit if `xlab` is absent
-#' @param ylab y-axis label, defaulting to `"Survival Probability"`
+#' @param ylab y-axis label, defaulting to `"Survival Probability"`, or `"Cumulative Incidence"` when `what="cdf"`
+#' @param what `"survival"` (the default) to plot survival curves \eqn{P(Y > y | X)}, or `"cdf"` to plot one minus them, i.e. the cumulative distribution function \eqn{P(Y \leq y | X)} (cumulative incidence), with confidence limits that are one minus the survival limits
 #' @param conf.int defaults to `FALSE` (same as specifying `0`); specify a positive value less than 1 to get two-sided confidence intervals utilizing approximate normality of linear predictors
 #' @param conf not currently used
 #' @param facet set to `TRUE` to have the first varying variable appear as a facet instead of as different colored step functions
@@ -47,19 +48,20 @@
 
 survplot.orm <-
   function(fit, ...,
-           xlab, ylab='Survival Probability',
+           xlab, ylab, what=c('survival', 'cdf'),
            conf.int=FALSE, conf=c("bands", "bars"),
            facet=FALSE, nrow=NULL, alpha=0.15,
            adj.subtitle=TRUE, onlydata=FALSE)
 {
   conf      <- match.arg(conf)
+  what      <- match.arg(what)   # Claude Opus 5.5 2026-12-30
   if(conf == 'bars') stop('conf="bars" is not yet implemented')
   ispsm     <- inherits(fit, 'psm')
 
   db        <- getOption('rmsdebug', FALSE)
 
   if(missing(xlab)) xlab <- fit$yplabel
-  if(missing(ylab)) ylab <- 'Survival Probability'
+  if(missing(ylab)) ylab <- if(what == 'cdf') 'Cumulative Incidence' else 'Survival Probability'
 
   if(is.logical(conf.int)) {
     if(conf.int) conf.int <- .95	else conf.int <- 0
@@ -89,6 +91,15 @@ survplot.orm <-
                            else data.frame(time, surv))
     # cbind complains about short row names from adj[varying]
     d   <- if(nv) suppressWarnings(rbind(d, cbind(adj[varying], w))) else rbind(d, w)
+  }
+  # Claude Opus 5.5 2026-12-30          7 lines
+  # what='cdf': P(Y <= y | X) = 1 - P(Y > y | X) at the same step times,
+  # limits 1 - upper and 1 - lower survival limits
+  if(what == 'cdf') {
+    d$surv <- 1 - d$surv
+    if(conf.int) {
+      lo <- d$lower; d$lower <- 1 - d$upper; d$upper <- 1 - lo
+    }
   }
   if(onlydata) return(d)
 

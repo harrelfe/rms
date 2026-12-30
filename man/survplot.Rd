@@ -55,9 +55,9 @@ survplot(fit, \dots)
 survplotp(fit, \dots)
 \method{survplot}{rms}(fit, \dots, xlim,
          ylim=if(loglog) c(-5, 1.5) else if
-                 (what == "survival" & missing(fun)) c(0, 1),
+                 (what \%in\% c("survival", "cdf") & missing(fun)) c(0, 1),
          xlab, ylab, time.inc,
-         what=c("survival","hazard"),
+         what=c("survival","hazard","cdf"),
          type=c("tsiatis","kaplan-meier"),
          conf.type=c("log","log-log","plain","none"),
          conf.int=FALSE, conf=c("bands","bars"), mylim=NULL,
@@ -146,7 +146,8 @@ variable given to \code{Surv}.
 y-axis label.  Default is \code{"Survival Probability"} or
 \code{"log(-log Survival Probability)"}. If \code{fun} is given, the default
 is \code{""}.  For \code{what="hazard"}, the default is
-\code{"Hazard Function"}.  For a multi-state/competing risk application
+\code{"Hazard Function"}, and for \code{what="cdf"} it is
+\code{"Cumulative Incidence"}.  For a multi-state/competing risk application
 the default is \code{"Cumulative Incidence"}.
 }
 \item{time.inc}{
@@ -202,10 +203,19 @@ significantly different at the \code{1 - conf.int} level.
 	not given by the user, the computed limits are expanded to force
 	inclusion of the values specified in \code{mylim}.}
 \item{what}{
-defaults to \code{"survival"} to plot survival estimates.  Set to
+defaults to \code{"survival"} to plot survival estimates
+\eqn{P(Y > y | X)}.  Set to
 \code{"hazard"} or an abbreviation to plot the hazard function (for
 \code{psm} fits only). Confidence intervals are not available for
-\code{what="hazard"}.
+\code{what="hazard"}.  Set to \code{"cdf"} to plot one minus the
+survival estimates, i.e., the cumulative distribution function
+\eqn{P(Y \le y | X)} (cumulative incidence), with confidence limits
+equal to one minus the survival confidence limits.  \code{loglog} and
+\code{n.risk} are ignored, and \code{fun} may not be given, when
+\code{what="cdf"}.  For \code{orm}, \code{rmsb::borm}, and (with
+\code{ggplot=TRUE}) \code{psm} fits, \code{what} is passed to
+\code{\link{survplot.orm}}, which accepts \code{"survival"} and
+\code{"cdf"}.
 }
 \item{add}{
 set to \code{TRUE} to add curves to an existing plot.
